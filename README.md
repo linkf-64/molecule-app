@@ -4,7 +4,8 @@ A web app that makes a 3D model of a chemical from the name that you type.
 
 - Accepts common names, IUPAC names, formulas, SMILES, InChI and CAS numbers. It corrects small spelling errors.
 - Uses CPK colours. Grey rods show the bonds: 2 rods for a double bond, 3 for a triple bond, and a dashed rod for an aromatic bond.
-- Highlights atoms and bonds: for example `hydrogen`, `double bonds`, `C=O` or `oxygen, nitrogen`.
+- Use `bonds` for all model bonds or `hydrogen bonds` for bonds to H. The search uses explicit model bonds only. It does not infer intermolecular hydrogen bonds.
+- Use `hydrogen` for atoms, `double bonds` for bond order or `C=O` for a specific pair.
 - Has 5 styles: ball and stick, sticks, space-filling, wireframe and glass.
 - Has 2 renderers: Studio (Three.js, the default) and Classic (3Dmol.js).
 - Has a periodic table with all 118 elements (IUPAC 2021 layout).

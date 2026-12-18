@@ -314,14 +314,26 @@ function applyHighlight(query) {
   const results = evaluateQuery(q, state.atoms, state.bonds);
   const atomCol = new Map(), bondCol = new Map();
   for (const r of results) {
-    r.atoms.forEach(i => atomCol.has(i) || atomCol.set(i, r.color));
+    if (!r.isBond) r.atoms.forEach(i => atomCol.has(i) || atomCol.set(i, r.color));
     r.bonds.forEach(bd => bondCol.set(bkey(bd), r.color));
+  }
+  // A bond query must expose the rods, even if the previous view hid them.
+  if (bondCol.size) {
+    if (state.style === 'sphere' || (state.style === 'line' && !useStudio())) {
+      setStyle('ballstick');
+    }
+    if (!state.hydrogens && results.some(r => r.isBond &&
+        [...r.atoms].some(i => state.byIndex.get(i).elem === 'H'))) {
+      state.hydrogens = true;
+      $('hydrogensBtn').classList.add('on');
+      $('hydrogensBtn').setAttribute('aria-pressed', 'true');
+    }
   }
   state.hl = { results, atomColor: atomCol, bondColor: bondCol };
   $('hlResult').innerHTML = results.map(r => {
     if (r.unknown) return `<span class="miss">“${esc(r.term)}” is not an element or bond type</span>`;
     const n = r.isBond ? r.bonds.length : r.atoms.size;
-    const what = r.isBond ? r.label.replace(/bonds$/, n === 1 ? 'bond' : 'bonds') : `${r.label} ${n === 1 ? 'atom' : 'atoms'}`;
+    const what = r.isBond ? r.label.replace(/\bbonds\b/, n === 1 ? 'bond' : 'bonds') : `${r.label} ${n === 1 ? 'atom' : 'atoms'}`;
     return n
       ? `<span><span class="sw" style="background:${r.color}"></span>${n} ${esc(what)}</span>`
       : `<span class="miss">No ${esc(r.isBond ? r.label : r.label + ' atoms')} in this molecule</span>`;
@@ -462,10 +474,13 @@ function syncLabelsBtn() {
   b.setAttribute('aria-pressed', on);
   b.title = glass ? 'Glass mode always shows the element symbols' : '';
 }
-document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
-  state.style = b.dataset.style;
-  document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x === b));
+function setStyle(style) {
+  state.style = style;
+  document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x.dataset.style === style));
   syncLabelsBtn();
+}
+document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
+  setStyle(b.dataset.style);
   render();
 }));
 

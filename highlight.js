@@ -2,7 +2,7 @@
 //
 // Query examples (comma-separated terms, each gets its own colour):
 //   hydrogen | H | hydorgen | oxygen, nitrogen
-//   single | double bonds | triple | aromatic
+//   bonds | hydrogen bonds | bonds to O | single | double bonds | triple | aromatic
 //   C=O | O-H | C-H | C#N | C~O (any order) | C:C (aromatic)
 
 const HIGHLIGHT_COLORS = ['#ff5c8a', '#ffd166', '#5ce1e6', '#9cff6b', '#c792ff'];
@@ -125,13 +125,24 @@ function parseIsotope(raw) {
 function parseTerm(raw) {
   const t = raw.trim().replace(/\s+/g, ' ');
   if (!t) return null;
-  const low = t.toLowerCase().replace(/\bbonds?\b/, '').trim();
+  // "Hydrogen bonds" selects explicit bonds to H, not inferred interactions.
+  const suffix = /\s+bonds?$/i.test(t);
+  const prefix = /^bonds? (?:to|with|involving) /i;
+  const subject = t.replace(prefix, '').replace(/\s+bonds?$/i, '');
+  const low = subject.toLowerCase();
+  if (/^(?:all|(?:all )?bonds?)$/i.test(t)) return { kind: 'bond', order: 0, label: 'bonds' };
   for (const [o, n] of Object.entries(BOND_NAMES)) if (low === n) return { kind: 'bond', order: +o, label: `${n} bonds` };
-  if (low === 'all' || low === '') return { kind: 'bond', order: 0, label: 'all bonds' };
-  const m = /^([A-Za-z]{1,2})\s*([-=#:~])\s*([A-Za-z]{1,2})$/.exec(t);
+  const m = /^([A-Za-z]{1,2})\s*([-=#:~])\s*([A-Za-z]{1,2})$/.exec(subject);
   if (m) {
     const e1 = elementFromWord(m[1]), e2 = elementFromWord(m[3]);
     if (e1 && e2) return { kind: 'bond', order: BOND_SYMBOL[m[2]], e1, e2, label: `${e1}${m[2]}${e2} bonds` };
+  }
+  if (suffix || prefix.test(t)) {
+    const isotope = parseIsotope(subject);
+    const elem = isotope?.elem || elementFromWord(subject);
+    if (!elem) return null;
+    const name = isotope?.label || ELEMENT_NAMES[elem].toLowerCase();
+    return { kind: 'bond', order: 0, elem, A: isotope?.A, label: `bonds to ${name}` };
   }
   const iso = parseIsotope(t);
   if (iso) return iso;
@@ -143,18 +154,19 @@ function parseTerm(raw) {
 // Applies terms to the molecule. Returns per-term results:
 // [{ term, label, color, atoms:Set, bonds:[bond] , unknown? }]
 function evaluateQuery(query, atoms, bonds) {
-  const terms = query.split(/[,;]|\band\b/).map(s => s.trim()).filter(Boolean);
+  const terms = query.split(/[,;]|\band\b/i).map(s => s.trim()).filter(Boolean);
   const byIndex = new Map(atoms.map(a => [a.index, a]));
   return terms.map((term, i) => {
     const p = parseTerm(term);
     const color = HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length];
     if (!p) return { term, unknown: true, color, atoms: new Set(), bonds: [] };
+    const hit = a => a.elem === p.elem && (p.A == null || a.massNumber === p.A);
     if (p.kind === 'element') {
-      const hit = a => a.elem === p.elem && (p.A == null || a.massNumber === p.A);
       return { term, label: p.label, color, elem: p.elem, atoms: new Set(atoms.filter(hit).map(a => a.index)), bonds: [] };
     }
     const hits = bonds.filter(bd => {
       if (p.order && bd.order !== p.order) return false;
+      if (p.elem) return hit(byIndex.get(bd.a)) || hit(byIndex.get(bd.b));
       if (!p.e1) return true;
       const x = byIndex.get(bd.a).elem, y = byIndex.get(bd.b).elem;
       return (x === p.e1 && y === p.e2) || (x === p.e2 && y === p.e1);
