@@ -69,11 +69,24 @@ function renderCard() {
     <div class="big" style="--c:${catColor[e.category]}"><span>${e.z}</span><b>${e.symbol}</b></div>
     <h3>${esc(e.name)}${e.predicted ? ' <small>(predicted properties)</small>' : ''}</h3>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    ${isotopeTable(e.symbol)}
     <div class="cardbtns">
       ${n ? `<button data-act="hl">Highlight ${n} ${n === 1 ? 'atom' : 'atoms'} in ${esc(window.molApp.title())}</button>` : ''}
       <button data-act="load">Show ${esc(e.name.toLowerCase())} as a substance</button>
     </div>`;
 }
+
+// Isotopes with a half-life of 1 s or more, or a natural abundance (M4).
+function isotopeTable(sym) {
+  if (typeof ISOTOPES === 'undefined' || !ISOTOPES) return '<h4>Isotopes</h4><p class="tip">Isotope data is loading…</p>';
+  const list = isotopeChoices(sym);
+  const note = hasStableIsotope(sym) ? '' : '<p class="tip">No stable isotope. No natural abundance is listed.</p>';
+  if (!list.length) return `<h4>Isotopes</h4>${note}<p class="tip">No isotope lives 1 s or more.</p>`;
+  return `<h4>Isotopes</h4>${note}<table class="isotab"><thead><tr><th>Isotope</th><th>Mass (u)</th><th>Abundance</th><th>Half-life</th></tr></thead><tbody>` +
+    list.map(i => `<tr><td>${esc(isotopeLabel(sym, i.massNumber))}</td><td>${i.mass.toFixed(6)}</td><td>${abundanceText(i)}</td><td>${esc(halfLifeText(i))}</td></tr>`).join('') +
+    '</tbody></table>';
+}
+loadIsotopeData().then(() => { if (!$('tableView').hidden) renderCard(); }).catch(() => {});
 
 function select(sym) { selected = sym; renderGrid(); renderCard(); }
 

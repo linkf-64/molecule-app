@@ -115,3 +115,17 @@ dd.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .cardbtns button{min-height:44px;padding:6px 12px;border:0;border-radius:10px;background:var(--stage);color:#fff;cursor:pointer;font-weight:600;text-align:left}
 .cardbtns button:first-child{background:var(--accent)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.isopanel{display:grid;gap:6px}
+.isorow{display:grid;grid-template-columns:auto 4.5em minmax(0,1fr);align-items:center;gap:6px;font-size:14px}
+.isorow .tip{grid-column:2/-1;margin:0}
+.isorow select{min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;width:100%}
+.isoreset{justify-self:start;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:transparent;cursor:pointer;font-size:14px}
+.isoreset:disabled{opacity:.5;cursor:default}
+.seg button:disabled{cursor:default}
+
+/* Periodic table: isotope list (M4) */
+.isotab { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.isotab th, .isotab td { text-align: left; padding: 2px 6px 2px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.isotab th { font-weight: 600; opacity: .7; }
+#ptCard h4 { margin: 12px 0 2px; font-size: 13px; }

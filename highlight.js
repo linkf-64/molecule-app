@@ -103,6 +103,24 @@ function elementFromWord(w) {
   return low.length >= 4 ? best : null;
 }
 
+// Isotope terms: "deuterium", "D", "tritium", "T", "13C", "¹³C", "C-13", "carbon-13".
+const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+function parseIsotope(raw) {
+  const t = raw.replace(/[⁰¹²³⁴-⁹]/g, c => SUPS.indexOf(c)).trim();
+  const low = t.toLowerCase();
+  const named = { deuterium: 2, d: 2, tritium: 3, t: 3 }[low];
+  if (named && (low.length > 1 || t === t.toUpperCase())) return mk('H', named);
+  let m = /^(\d{1,3})\s*([A-Za-z]{1,2})$/.exec(t);
+  if (m) { const e = elementFromWord(m[2]); if (e) return mk(e, +m[1]); }
+  m = /^([A-Za-z]+)\s*-\s*(\d{1,3})$/.exec(t);
+  if (m) { const e = elementFromWord(m[1]); if (e) return mk(e, +m[2]); }
+  return null;
+  function mk(elem, A) {
+    const nm = elem === 'H' && A === 2 ? 'deuterium' : elem === 'H' && A === 3 ? 'tritium' : `${ELEMENT_NAMES[elem].toLowerCase()}-${A}`;
+    return { kind: 'element', elem, A, label: nm };
+  }
+}
+
 // One term → { kind:'element', elem } | { kind:'bond', order, e1?, e2? } | null
 function parseTerm(raw) {
   const t = raw.trim().replace(/\s+/g, ' ');
@@ -115,6 +133,8 @@ function parseTerm(raw) {
     const e1 = elementFromWord(m[1]), e2 = elementFromWord(m[3]);
     if (e1 && e2) return { kind: 'bond', order: BOND_SYMBOL[m[2]], e1, e2, label: `${e1}${m[2]}${e2} bonds` };
   }
+  const iso = parseIsotope(t);
+  if (iso) return iso;
   const e = elementFromWord(t);
   if (e) return { kind: 'element', elem: e, label: ELEMENT_NAMES[e].toLowerCase() };
   return null;
@@ -130,7 +150,8 @@ function evaluateQuery(query, atoms, bonds) {
     const color = HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length];
     if (!p) return { term, unknown: true, color, atoms: new Set(), bonds: [] };
     if (p.kind === 'element') {
-      return { term, label: p.label, color, elem: p.elem, atoms: new Set(atoms.filter(a => a.elem === p.elem).map(a => a.index)), bonds: [] };
+      const hit = a => a.elem === p.elem && (p.A == null || a.massNumber === p.A);
+      return { term, label: p.label, color, elem: p.elem, atoms: new Set(atoms.filter(hit).map(a => a.index)), bonds: [] };
     }
     const hits = bonds.filter(bd => {
       if (p.order && bd.order !== p.order) return false;

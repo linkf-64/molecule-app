@@ -7,6 +7,10 @@ const state = {
   style: 'ballstick', labels: false, hydrogens: true, spin: false, loading: 0,
   renderer: 'studio', molKey: '', // renderer: 'classic' (3Dmol.js) or 'studio' (Three.js, studio.js)
   model: null, atoms: [], bonds: [], byIndex: new Map(),
+  charge: new Map(),    // atom index → formal charge (from the SDF)
+  iso: new Map(),       // atom index → chosen isotope mass number
+  isoRecord: new Map(), // isotopes given in the record (for example D₂O); "Reset" goes back to these
+  facts: null, extra: null, parts: 1,
   hl: null // { results, atomColor: Map(index→colour), bondColor: Map(key→colour) }
 };
 
@@ -23,6 +27,14 @@ const ROD_SIZE = {
 };
 const GLASS_LINE = '#d6ecff';
 const showLabels = () => state.labels || state.style === 'glass';   // Glass always shows symbols
+
+// Atom label: isotope mass number, symbol and charge, for example ²H, Na⁺, N⁺.
+function labelOf(a) {
+  const A = state.iso.get(a.index);
+  return (A != null ? supNum(A) : '') + a.elem + chargeText(state.charge.get(a.index));
+}
+// Charged atoms and chosen isotopes always show their label, also with Labels off.
+const forceLabel = a => !!state.charge.get(a.index) || state.iso.has(a.index);
 
 function setStatus(msg, err = false) {
   $('status').textContent = msg;
@@ -106,7 +118,7 @@ function render() {
   if (useStudio()) {
     Studio.draw({
       key: state.molKey, atoms: state.atoms, bonds: state.bonds, byIndex: state.byIndex,
-      style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl,
+      style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl, labelOf, forceLabel,
       colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: GLASS_LINE, dimAtom: DIM_ATOM, dimRod: DIM_ROD,
       spreadDir, describe: describeAtom
     });
@@ -138,10 +150,10 @@ function render() {
     }
   }
 
-  if (showLabels()) {
+  {
     for (const a of state.atoms) {
-      if (!visible(a)) continue;
-      viewer.addLabel(a.elem, {
+      if (!visible(a) || !(showLabels() || forceLabel(a))) continue;
+      viewer.addLabel(labelOf(a), {
         position: { x: a.x, y: a.y, z: a.z }, inFront: true, fontSize: 12, fontColor: '#ffffff',
         backgroundColor: '#000000', backgroundOpacity: 0.45, alignment: 'center', showBackground: true
       });
@@ -180,7 +192,9 @@ function renderFacts(f, extra) {
     ['Formula', f.MolecularFormula?.replace(/(\d+)/g, '<sub>$1</sub>'), true],
     ['Molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
+    ['Molar mass with isotopes', isoMassText(), true],
     ['Charge', f.Charge ? String(f.Charge) : null],
+    ['Ions', ionText()],
     ['CAS', f.cas],
     ['PubChem CID', f.CID && `<a href="https://pubchem.ncbi.nlm.nih.gov/compound/${f.CID}" target="_blank" rel="noopener">${f.CID}</a>`, true],
     ['SMILES', f.SMILES, false, 'mono'],
@@ -191,6 +205,74 @@ function renderFacts(f, extra) {
   ];
   $('facts').innerHTML = rows.filter(r => r[1]).map(([k, val, html, cls]) =>
     `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${html ? val : esc(val)}</dd>`).join('');
+}
+
+function netCharge() { let c = 0; for (const v of state.charge.values()) c += v; return c; }
+
+// "≈ 20.027 g/mol (estimate)": shown only while an isotope differs from natural.
+function isoMassText() {
+  if (!state.iso.size) return null;
+  const m = estimateMass(state.atoms, state.iso, netCharge());
+  return m == null ? null : `≈ ${m.toFixed(3)} g/mol <span class="tip">(estimate: isotope masses + standard atomic weights)</span>`;
+}
+
+// Ionic compounds: one formula unit, ions apart, no covalent rod.
+function ionText() {
+  if (state.parts < 2 || !state.charge.size) return null;
+  const ions = {};
+  for (const [i, c] of state.charge) {
+    const a = state.byIndex.get(i);
+    if (!a) continue;
+    const k = a.elem + chargeText(c);
+    ions[k] = (ions[k] || 0) + 1;
+  }
+  return Object.entries(ions).map(([k, n]) => `${k} × ${n}`).join(', ') + ' — one formula unit, ions shown apart (no covalent bond)';
+}
+
+// ---------- isotope picker ----------
+
+function renderIsotopes() {
+  const el = $('isoPanel');
+  if (!ISOTOPES) { el.innerHTML = '<span class="tip">Isotope data is loading…</span>'; return; }
+  const elems = [...new Set(state.atoms.map(a => a.elem))].sort((a, b) =>
+    (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
+  const rows = elems.map(sym => {
+    const atoms = state.atoms.filter(a => a.elem === sym);
+    const vals = new Set(atoms.map(a => state.iso.get(a.index) ?? 'nat'));
+    const cur = vals.size === 1 ? String([...vals][0]) : 'mixed';
+    const w = standardWeight(sym);
+    const opts = [`<option value="nat"${cur === 'nat' ? ' selected' : ''}>Natural${w != null ? ` (${+w.toFixed(4)})` : ''}</option>`];
+    if (cur === 'mixed') opts.push('<option value="mixed" selected>Mixed (as in the record)</option>');
+    for (const i of isotopeChoices(sym)) {
+      const life = /stable/i.test(i.halfLife || '') ? 'stable' : `t½ ${i.halfLife}`;
+      const ab = i.abundance > 0 ? ` · ${i.abundance}%` : '';
+      opts.push(`<option value="${i.massNumber}"${cur === String(i.massNumber) ? ' selected' : ''}>${esc(isotopeLabel(sym, i.massNumber))} · ${i.mass.toFixed(4)} u${ab} · ${esc(life)}</option>`);
+    }
+    const warn = hasStableIsotope(sym) ? '' : '<span class="tip">No stable isotope</span>';
+    return `<label class="isorow"><span class="dot sm" style="background:${cpkColor(sym)}"></span><span class="isosym">${esc(sym)} × ${atoms.length}</span>
+      <select data-iso="${esc(sym)}" aria-label="Isotope of ${esc(ELEMENT_NAMES[sym] || sym)}">${opts.join('')}</select>${warn}</label>`;
+  });
+  const changed = state.iso.size !== state.isoRecord.size || [...state.iso].some(([i, A]) => state.isoRecord.get(i) !== A);
+  el.innerHTML = rows.join('') + (state.atoms.length
+    ? `<button type="button" id="isoReset" class="isoreset"${changed ? '' : ' disabled'}>${state.isoRecord.size ? 'Reset to the record' : 'Reset to natural'}</button>`
+    : '');
+}
+
+function setIsotope(sym, val) {
+  if (val === 'mixed') return;
+  for (const a of state.atoms) {
+    if (a.elem !== sym) continue;
+    if (val === 'nat') state.iso.delete(a.index); else state.iso.set(a.index, +val);
+  }
+  isotopesChanged();
+}
+function syncAtomIsotopes() { for (const a of state.atoms) a.massNumber = state.iso.get(a.index); }
+function isotopesChanged() {
+  syncAtomIsotopes();
+  if (state.hl) applyHighlight();
+  renderIsotopes();
+  if (state.facts) renderFacts(state.facts, state.extra);
+  render();
 }
 
 function renderAlts(list, label) {
@@ -234,6 +316,7 @@ function markChips() {
 async function show(query, { cid: forcedCid } = {}) {
   const job = ++state.loading;
   $('go').disabled = true;
+  renderAlts([], '');   // alternatives of the previous search are stale now
   try {
     let res;
     if (forcedCid) res = { cids: [forcedCid], how: 'PubChem CID' };
@@ -253,6 +336,12 @@ async function show(query, { cid: forcedCid } = {}) {
     state.atoms = viewer.selectedAtoms({});
     state.byIndex = new Map(state.atoms.map(a => [a.index, a]));
     state.bonds = analyseBonds(state.atoms);
+    const extras = parseSdfExtras(struct.sdf);
+    state.charge = extras.charge;
+    state.isoRecord = extras.iso;
+    state.iso = new Map(extras.iso);
+    state.parts = separateIons(state.atoms, state.bonds).length;
+    syncAtomIsotopes();
     viewer.setHoverable({}, true, onHover, onUnhover);
     state.molKey = `${job}:${query}`;   // new key → Studio re-fits its camera
     renderLegend();
@@ -260,12 +349,15 @@ async function show(query, { cid: forcedCid } = {}) {
     viewer.zoomTo();
     viewer.zoom(1.0);
     viewer.render();
-    renderFacts(facts, { ...res, query, src: struct.src });
+    state.facts = facts; state.extra = { ...res, query, src: struct.src };
+    renderFacts(state.facts, state.extra);
+    renderIsotopes();
     setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.' : '');
     try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
 
     if (res.cids.length > 1) {
       const t = await fetchTitles(res.cids.slice(1, 8)).catch(() => []);
+      if (job !== state.loading) return;   // a newer search started meanwhile
       renderAlts(t.map(x => ({ q: 'cid:' + x.CID, text: `${x.Title || 'CID ' + x.CID} (${x.MolecularFormula})` })), 'Other matches');
     } else if (res.suggestions?.length) {
       renderAlts(res.suggestions.map(s => ({ q: s, text: s })), 'Did you mean');
@@ -291,7 +383,7 @@ function onHover(atom) {
 function onUnhover() { if (hoverLabel) { viewer.removeLabel(hoverLabel); hoverLabel = null; } }
 
 function run(q) {
-  const m = /^cid:(\d+)$/.exec(q);
+  const m = /^\s*cid\s*:\s*(\d+)\s*$/i.exec(q);
   if (m) show(q, { cid: +m[1] }); else { $('q').value = q; show(q); }
 }
 
@@ -318,11 +410,31 @@ $('q').addEventListener('input', () => {
   }, 250);
 });
 
+$('isoPanel').addEventListener('change', e => { const s = e.target.closest('select[data-iso]'); if (s) setIsotope(s.dataset.iso, s.value); });
+$('isoPanel').addEventListener('click', e => {
+  if (!e.target.closest('#isoReset')) return;
+  state.iso = new Map(state.isoRecord);
+  isotopesChanged();
+});
+loadIsotopeData().then(() => { if (state.model) renderIsotopes(); }).catch(() => { $('isoPanel').innerHTML = '<span class="tip">Could not load the isotope data.</span>'; });
+
 $('alts').addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) run(b.dataset.q); });
 
+// Glass always shows symbols: the Labels button is locked on there and shows
+// "Labels always on". The stored preference is kept and comes back after Glass.
+function syncLabelsBtn() {
+  const glass = state.style === 'glass', on = glass || state.labels;
+  const b = $('labelsBtn');
+  b.disabled = glass;
+  b.textContent = glass ? 'Labels always on' : 'Labels';
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', on);
+  b.title = glass ? 'Glass mode always shows the element symbols' : '';
+}
 document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
   state.style = b.dataset.style;
   document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x === b));
+  syncLabelsBtn();
   render();
 }));
 
@@ -334,7 +446,7 @@ function toggle(btn, key, after) {
     after();
   });
 }
-toggle('labelsBtn', 'labels', render);
+toggle('labelsBtn', 'labels', () => { syncLabelsBtn(); render(); });
 toggle('hydrogensBtn', 'hydrogens', render);
 function applySpin() {
   viewer.spin(state.spin && !useStudio() ? 'y' : false);

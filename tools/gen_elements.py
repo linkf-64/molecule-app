@@ -12,7 +12,7 @@ def pos(z):
     if z==2: return 18,1
     for p,(a,b) in enumerate([(3,10),(11,18)],start=2):
         if a<=z<=b:
-            i=z-a; return (i+1 if i<2 else i+10), p
+            i=z-a; return (i+1 if i<2 else i+11), p
     for p,a in [(4,19),(5,37)]:
         if a<=z<a+18: return z-a+1, p
     for p,a in [(6,55),(7,87)]:

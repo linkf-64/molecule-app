@@ -237,10 +237,10 @@ function draw(s) {
       h.renderOrder = 2;
       group.add(h);
     }
-    if (s.labels) {
+    if (s.labels || s.forceLabel?.(a)) {
       const div = document.createElement('div');
       div.className = 'studio-label' + (st.glass ? ' glass' : '');
-      div.textContent = a.elem;
+      div.textContent = s.labelOf ? s.labelOf(a) : a.elem;
       // In Glass mode a highlighted atom shows its symbol in the highlight colour.
       if (st.glass && hl?.atomColor.has(a.index)) { div.style.color = hl.atomColor.get(a.index); div.classList.add('hl'); }
       if (st.glass && hl && !hl.atomColor.has(a.index)) div.classList.add('dim');

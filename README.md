@@ -8,6 +8,9 @@ A web app that makes a 3D model of a chemical from the name that you type.
 - Has 5 styles: ball and stick, sticks, space-filling, wireframe and glass.
 - Has 2 renderers: Studio (Three.js, the default) and Classic (3Dmol.js).
 - Has a periodic table with all 118 elements (IUPAC 2021 layout).
+- Shows charges on atoms (N⁺ in ammonium). Shows salts such as sodium chloride as separate ions, 2.8 Å apart, with no covalent bond.
+- Has an isotope picker for each element. The app calculates the molar mass again and shows the isotope on the atom label (for example ²H). "Reset" goes back to the record (heavy water keeps ²H) or to natural composition.
+- Accepts Unicode formulas (`H₂O`, `NH₄⁺`, `CO₃²⁻`) and the prefixes `cid:`, `smiles:` and `inchi:`.
 
 ## Run the app
 
@@ -27,14 +30,21 @@ The app must run from a web server, because it gets data from PubChem, OPSIN and
 | `resolve.js` | Changes the typed text into a structure (PubChem, OPSIN, NCI CACTUS) |
 | `highlight.js` | Bond orders, aromatic rings and the highlight search |
 | `app.js` | Main app, Classic renderer and side panel |
+| `isotopes.js` | Charges and isotopes from the SDF, ion layout, isotope data and molar mass estimate |
 | `studio.js` | Studio and Glass renderer (Three.js) |
 | `ptable.js` | Periodic table view |
 | `data/elements.json` | Data for the 118 elements |
+| `data/isotopes.json` | Isotope masses (u), abundance (%) and half-lives. Source: Mendeleev 1.4.0 (see `data/Mendeleev-LICENSE.txt`), from Geeps' Orbit archive |
+| `tests/m4.test.mjs` | M4 checks: `node tests/m4.test.mjs` (needs network access to PubChem) |
 | `tools/gen_elements.py` | Makes `data/elements.json` again: `python3 tools/gen_elements.py > data/elements.json` |
 
 ## Project status
 
-- Done: M1 (name to 3D model), M2 (highlights), M3 (periodic table), Studio and Glass modes.
-- Open: M4 (isotopes and ions), M5 (polish and QA), Glass design review, test on a real phone.
+- Done: M1 (name to 3D model), M2 (highlights), M3 (periodic table), Studio and Glass modes, M4 (isotopes and ions).
+- Open: M5 (polish and QA), Glass design review (overlaps in citric acid, bond lines over symbols), test on a real phone.
+
+## Molar mass with isotopes
+
+The estimate adds the isotope mass for each changed atom and the standard atomic weight for the other atoms. It subtracts the electron mass for each positive charge. PubChem gives its own value for the record, so the last digit can differ: heavy water is 20.027 g/mol here and 20.028 g/mol in PubChem.
 
 The project plan and the discussion are in the Jetpost project note.

@@ -136,15 +136,45 @@ async function autocomplete(q) {
   } catch { return []; }
 }
 
+// ---------- input normalisation ----------
+
+// Unicode formulas → ASCII: "H₂O" → "H2O", "NH₄⁺" → "NH4+", "CO₃²⁻" → "CO32-"
+// (PubChem's name service reads "NH4+" and "CO32-"). Also maps typographic
+// minus/dashes and the "·" of hydrates.
+const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+function normalizeInput(raw) {
+  let s = String(raw ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  s = s.replace(/[₀-₉]/g, c => SUB.indexOf(c)).replace(/[⁰¹²³⁴-⁹]/g, c => SUP.indexOf(c));
+  s = s.replace(/⁺/g, '+').replace(/[⁻−–]/g, '-').replace(/[·•∙]/g, '.');
+  return s;
+}
+
 // ---------- main resolver ----------
 
 // Returns { cids, how, smiles?, corrected? }. smiles is set when the structure
 // is known only as SMILES (not in PubChem).
 async function resolveInput(raw, onStep = () => {}) {
-  const s = raw.trim().replace(/\s+/g, ' ');
+  const s = normalizeInput(raw);
   if (!s) throw new Error('Type a chemical name first.');
 
-  if (/^InChI=/i.test(s)) { onStep('Looking up InChI…'); return { cids: await cidsByInchi(s), how: 'InChI' }; }
+  // Explicit prefixes: "cid:311", "smiles:c1ccccc1", "inchi:InChI=1S/…".
+  const pre = /^(cid|smiles|inchi)\s*:\s*(.+)$/i.exec(s);
+  if (pre) {
+    const kind = pre[1].toLowerCase(), val = pre[2].trim();
+    if (kind === 'cid') {
+      if (!/^\d+$/.test(val)) throw new Error(`“${val}” is not a PubChem CID number.`);
+      return { cids: [+val], how: 'PubChem CID' };
+    }
+    if (kind === 'smiles') {
+      onStep('Looking up SMILES…');
+      try { return { cids: await cidsBySmiles(val), how: 'SMILES' }; }
+      catch { return { cids: [], smiles: val, how: 'SMILES (not in PubChem)' }; }
+    }
+    onStep('Looking up InChI…');
+    return { cids: await cidsByInchi(/^InChI=/i.test(val) ? val : 'InChI=' + val), how: 'InChI' };
+  }
+
+  if (/^InChI=/i.test(s)){ onStep('Looking up InChI…'); return { cids: await cidsByInchi(s), how: 'InChI' }; }
   if (RE_CAS.test(s)) { onStep('Looking up CAS number…'); return { cids: await cidsByName(s), how: 'CAS number' }; }
 
   const tries = [];
