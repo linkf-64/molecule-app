@@ -110,26 +110,89 @@ function drawStructure(mol, mode) {
   const W = pad * 2 + (Math.max(...xs) - minX) * k, H = pad * 2 + (maxY - Math.min(...ys)) * k;
 
   // Which atoms get a text label.
-  const label = new Map();
+  const labelled = [];
   for (const a of shown) {
     const heavy = heavyNb(mol, a).length;
     const showC = !skeletal || heavy === 0 || a.charge || a.iso;
     if (a.elem === 'C' && !showC) continue;
     if (skeletal && isH(a) && hidden.has(a.i)) continue;
     const nH = skeletal && a.elem !== 'H' ? a.nb.filter(x => hidden.has(x.to)).length : 0;
+    labelled.push({ a, nH });
+  }
+
+  // Label layout. The element symbol is always centred on its atom; the
+  // isotope number sits before it, the charge after it, and the H group
+  // goes right, left, above or below: the side with the fewest collisions
+  // with other labels and bonds wins.
+  const FS = 17, W_UP = 11.2, W_LO = 9.2, W_SUB = 6.6, GAP = 2.5;
+  const wSym = e => W_UP + (e.length > 1 ? W_LO : 0);
+  const bondsOut = mol.bonds.filter(bd => !hidden.has(bd.a) && !hidden.has(bd.b));
+  const segs = bondsOut.map(bd => ({ bd, p: P(mol.atoms[bd.a]), q: P(mol.atoms[bd.b]) }));
+  function layout({ a, nH }, side) {
+    const p = P(a), ws = wSym(a.elem), half = ws / 2;
+    const isoW = a.iso ? String(a.iso).length * W_SUB : 0;
+    const chgW = a.charge ? (Math.abs(a.charge) > 1 ? 2 : 1) * W_SUB : 0;
+    const hW = nH ? W_UP + (nH > 1 ? W_SUB : 0) : 0;
+    let x0 = p.x - half - isoW, x1 = p.x + half + chgW, y0 = p.y - FS * 0.62, y1 = p.y + FS * 0.42;
+    if (nH && side === 'right') x1 += hW;
+    if (nH && side === 'left') x0 -= hW;
+    if (nH && side === 'up') y0 -= FS * 0.95;
+    if (nH && side === 'down') y1 += FS * 0.95;
+    return { side, box: { x0: x0 - GAP, x1: x1 + GAP, y0: y0 - GAP, y1: y1 + GAP }, p, half, isoW };
+  }
+  const overlap = (A, B) => Math.max(0, Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0)) * Math.max(0, Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0));
+  function segHitsBox(p, q, b) {
+    // Liang–Barsky clip: does segment p→q pass through box b?
+    let t0 = 0, t1 = 1;
+    const dx = q.x - p.x, dy = q.y - p.y;
+    for (const [pp, qq] of [[-dx, p.x - b.x0], [dx, b.x1 - p.x], [-dy, p.y - b.y0], [dy, b.y1 - p.y]]) {
+      if (pp === 0) { if (qq < 0) return false; continue; }
+      const r = qq / pp;
+      if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return t1 - t0 > 0.02;
+  }
+  // Preferred order: away from the atom's own bonds.
+  const sidePref = ({ a, nH }) => {
+    if (!nH) return ['none'];
     const p = P(a);
-    const mx = a.nb.reduce((s, x) => s + (P(mol.atoms[x.to]).x - p.x), 0);
-    label.set(a.i, { a, nH, hLeft: nH > 0 && mx > 1 && heavy > 0 });
+    const dirs = a.nb.filter(x => !hidden.has(x.to)).map(x => { const q = P(mol.atoms[x.to]); return Math.atan2(q.y - p.y, q.x - p.x); });
+    const cand = { right: 0, left: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 };
+    const free = ang => dirs.length ? Math.min(...dirs.map(d => { const v = Math.abs(d - ang) % (2 * Math.PI); return Math.min(v, 2 * Math.PI - v); })) : Math.PI;
+    // OH and NH₂ read best on one line: right or left wins when that side is
+    // at least 60° away from every bond of the atom.
+    const score = k => free(cand[k]) + ((k === 'right' || k === 'left') && free(cand[k]) >= Math.PI / 3 ? 2 : 0);
+    return Object.keys(cand).sort((m, n) => score(n) - score(m));
+  };
+  const placed = new Map();
+  // Crowded atoms first: they have the fewest good options.
+  const order = [...labelled].sort((m, n) => n.nH - m.nH || n.a.nb.length - m.a.nb.length);
+  for (const L of order) {
+    let best = null;
+    sidePref(L).forEach((side, rank) => {
+      const lay = layout(L, side);
+      let cost = rank * 2;
+      for (const o of placed.values()) cost += overlap(lay.box, o.box) * 4;
+      for (const sg of segs) if (sg.bd.a !== L.a.i && sg.bd.b !== L.a.i && segHitsBox(sg.p, sg.q, lay.box)) cost += 60;
+      if (!best || cost < best.cost) best = { ...lay, cost };
+    });
+    placed.set(L.a.i, { ...best, L });
   }
 
   const out = [];
   const line = (p, q, w = 1.8, dash = '') => out.push(`<line x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" stroke="#14212b" stroke-width="${w}" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
+  // Bonds stop at the edge of a label box, so no bond crosses text.
   const trim = (p, q, i) => {
-    if (!label.has(i)) return p;
-    const d = Math.hypot(q.x - p.x, q.y - p.y) || 1, t = 10 / d;
-    return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+    const lab = placed.get(i);
+    if (!lab) return p;
+    const b = lab.box, dx = q.x - p.x, dy = q.y - p.y;
+    let t = 1;
+    if (dx > 0) t = Math.min(t, (b.x1 - p.x) / dx); else if (dx < 0) t = Math.min(t, (b.x0 - p.x) / dx);
+    if (dy > 0) t = Math.min(t, (b.y1 - p.y) / dy); else if (dy < 0) t = Math.min(t, (b.y0 - p.y) / dy);
+    t = Math.max(0, Math.min(t, 0.45));
+    return { x: p.x + dx * t, y: p.y + dy * t };
   };
-
   for (const bd of mol.bonds) {
     if (hidden.has(bd.a) || hidden.has(bd.b)) continue;
     let p = P(mol.atoms[bd.a]), q = P(mol.atoms[bd.b]);
@@ -151,7 +214,7 @@ function drawStructure(mol, mode) {
     }
     if (bd.order === 2) {
       const ring = ringOf(mol, bd);
-      if (ring && !label.has(bd.a) && !label.has(bd.b)) {
+      if (ring && !placed.has(bd.a) && !placed.has(bd.b)) {
         // Ring double bond: second line inside the ring, a little shorter.
         const cx = ring.reduce((s, i) => s + P(mol.atoms[i]).x, 0) / ring.length;
         const cy = ring.reduce((s, i) => s + P(mol.atoms[i]).y, 0) / ring.length;
@@ -173,17 +236,25 @@ function drawStructure(mol, mode) {
     line(p, q, 1.8, bd.order === 4 ? '4 3' : '');
   }
 
-  for (const { a, nH, hLeft } of label.values()) {
-    const p = P(a), col = ink2d(a.elem);
-    const iso = a.iso ? `<tspan font-size="10" dy="-6">${a.iso}</tspan><tspan dy="6"></tspan>` : '';
-    const chg = a.charge ? `<tspan font-size="11" dy="-7">${charge2d(a.charge)}</tspan>` : '';
-    const hs = nH ? `H${nH > 1 ? `<tspan font-size="11" dy="4">${nH}</tspan><tspan dy="-4"></tspan>` : ''}` : '';
-    const sym = `${iso}${a.elem === 'H' && a.iso ? 'H' : a.elem}`;
-    const body = hLeft ? `${hs}${sym}${chg}` : `${sym}${hs}${chg}`;
-    // Anchor on the element symbol: start/end so that H text grows away from the bonds.
-    const anchor = !nH ? 'middle' : hLeft ? 'end' : 'start';
-    const tx = anchor === 'middle' ? p.x : hLeft ? p.x + 6 : p.x - 6;
-    out.push(`<text x="${tx.toFixed(1)}" y="${(p.y + 6).toFixed(1)}" text-anchor="${anchor}" fill="${col}" font-size="17" font-weight="600">${body}</text>`);
+  for (const { L: { a, nH }, side, p, half, isoW } of placed.values()) {
+    const col = ink2d(a.elem);
+    out.push(`<g class="atom-label" data-atom="${a.i}">`);
+    const t = (x, anchor, body, size = FS, dy = 0) => out.push(`<text x="${x.toFixed(1)}" y="${(p.y + 6 + dy).toFixed(1)}" text-anchor="${anchor}" fill="${col}" font-size="${size}" font-weight="600">${body}</text>`);
+    t(p.x, 'middle', a.elem);
+    if (a.iso) t(p.x - half, 'end', String(a.iso), 10, -7);
+    let right = p.x + half;
+    if (a.charge) { t(right, 'start', charge2d(a.charge), 11, -7); right += (Math.abs(a.charge) > 1 ? 2 : 1) * W_SUB; }
+    if (nH) {
+      const sub = nH > 1 ? `<tspan font-size="11" dy="4">${nH}</tspan>` : '';
+      if (side === 'right') t(right, 'start', `H${sub}`);
+      else if (side === 'left') {
+        // H₂ before the isotope number and the symbol: H₂¹³C, HO.
+        const end = p.x - half - isoW;
+        if (nH > 1) t(end, 'end', String(nH), 11, 4);
+        t(end - (nH > 1 ? W_SUB : 0), 'end', 'H');
+      } else t(p.x, 'middle', `H${sub}`, FS, side === 'up' ? -FS * 0.95 : FS * 0.95);
+    }
+    out.push('</g>');
   }
   const title = mode === 'skeletal' ? 'Skeletal formula' : 'Displayed formula';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${title}" font-family="IBM Plex Sans, system-ui, sans-serif">${out.join('')}</svg>`;

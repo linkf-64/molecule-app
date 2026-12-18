@@ -37,7 +37,8 @@ check('L-alanine condensed has a stereo note', !!vm.runInContext('condensedFormu
 ctx.m = await mol(702);
 const count = (svg, re) => (svg.match(re) || []).length;
 const e1 = vm.runInContext("drawStructure(m, 'skeletal')", ctx), e2 = vm.runInContext("drawStructure(m, 'displayed')", ctx);
-check('ethanol skeletal: one label (OH)', count(e1, /<text/g) === 1 && />OH</.test(e1), e1.match(/<text[^>]*>(.*?)<\/text>/g)?.join(' '));
-check('ethanol displayed: nine labels (2 C, 1 O, 6 H)', count(e2, /<text/g) === 9);
+const labelText = svg => (svg.match(/<g class="atom-label"[^>]*>.*?<\/g>/g) || []).map(g => g.replace(/<[^>]+>/g, ''));
+check('ethanol skeletal: one label (OH)', count(e1, /class="atom-label"/g) === 1 && ['OH', 'HO'].includes(labelText(e1)[0]), labelText(e1).join(' '));
+check('ethanol displayed: nine labels (2 C, 1 O, 6 H)', count(e2, /class="atom-label"/g) === 9);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

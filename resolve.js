@@ -250,7 +250,32 @@ async function resolveInput(raw, onStep = () => {}) {
 
 // ---------- structure + facts ----------
 
-async function fetchStructure(cid, smilesFallback) {
+// True when an SDF holds a real 3D model: not flat, and bond lengths near
+// normal values. NCI CACTUS sends a flat 2D drawing for very large molecules.
+function usable3d(sdf) {
+  const m = parseMolBlock(sdf);
+  return !m || modelQuality(m.atoms, m.bonds).ok;   // V3000: no check
+}
+
+// 3D model made in the browser (gen3d-worker.js). Resolves to
+// { molfile, atoms, method, ms } or rejects.
+let gen3dWorker = null, gen3dId = 0;
+function generate3d(smiles, timeoutMs = 120000) {
+  gen3dWorker ??= new Worker('gen3d-worker.js');
+  const id = ++gen3dId;
+  return new Promise((resolve, reject) => {
+    const done = (fn, v) => { clearTimeout(timer); gen3dWorker.removeEventListener('message', on); fn(v); };
+    const on = ({ data }) => { if (data.id === id) data.ok ? done(resolve, data) : done(reject, new Error(data.error)); };
+    const timer = setTimeout(() => {
+      gen3dWorker.terminate(); gen3dWorker = null;   // a stuck job must not block the next one
+      done(reject, new Error('3D generation timed out'));
+    }, timeoutMs);
+    gen3dWorker.addEventListener('message', on);
+    gen3dWorker.postMessage({ id, smiles });
+  });
+}
+
+async function fetchStructure(cid, smilesFallback, onStep = () => {}) {
   if (cid) {
     try { return { sdf: await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=3d`), dim: '3D', src: 'PubChem 3D conformer' }; } catch {}
   }
@@ -261,7 +286,15 @@ async function fetchStructure(cid, smilesFallback) {
   if (smi) {
     try {
       const sdf = await getText(`${CACTUS}/${encodeURIComponent(smi)}/file?format=sdf&get3d=true`);
-      if (/V2000|V3000/.test(sdf)) return { sdf, dim: '3D', src: 'NCI CACTUS generated 3D' };
+      if (/V2000|V3000/.test(sdf) && usable3d(sdf)) return { sdf, dim: '3D', src: 'NCI CACTUS generated 3D' };
+    } catch {}
+    try {
+      const heavy = (smi.match(/Cl|Br|[BCNOPSFI]|\[[^\]]*\]|[bcnops]/g) || []).length;
+      onStep(heavy > 150
+        ? 'No 3D model in PubChem: making one in your browser. Large molecules take up to a minute…'
+        : 'No 3D model in PubChem: making one in your browser…');
+      const g = await generate3d(smi);
+      return { sdf: g.molfile, dim: '3D', generated: true, src: `Generated in your browser (OpenChemLib, ${g.method}). One possible shape` };
     } catch {}
   }
   if (cid) {

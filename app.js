@@ -432,7 +432,7 @@ async function show(query, { cid: forcedCid } = {}) {
     const cid = res.cids[0];
     setStatus('Building 3D model…');
     const [struct, facts] = await Promise.all([
-      fetchStructure(cid, res.smiles),
+      fetchStructure(cid, res.smiles, msg => job === state.loading && setStatus(msg)),
       cid ? fetchFacts(cid) : Promise.resolve({ Title: query, SMILES: res.smiles })
     ]);
     if (job !== state.loading) return;
@@ -468,7 +468,8 @@ async function show(query, { cid: forcedCid } = {}) {
     } else state.parentName = null;
     renderFacts(state.facts, state.extra);
     renderIsotopes();
-    setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.' : '');
+    setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.'
+      : struct.generated ? 'This 3D model was made in your browser. It shows one possible shape of a flexible molecule.' : '');
     try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
 
     if (res.cids.length > 1) {
