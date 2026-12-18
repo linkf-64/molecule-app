@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <header class="bar">
@@ -31,15 +31,26 @@
 
 <main class="layout">
   <section class="stage">
+    <div class="stagebar">
+      <div class="seg sview" role="group" aria-label="Structure view" data-radio>
+        <button data-sview="3d" class="on">3D model</button>
+        <button data-sview="skeletal">Skeletal</button>
+        <button data-sview="displayed">Displayed</button>
+        <button data-sview="condensed">Condensed</button>
+      </div>
+    </div>
     <div class="view3d">
       <div id="viewer" aria-label="3D molecule view"></div>
       <div id="studio" aria-label="3D molecule view, studio renderer" hidden></div>
+      <div id="flat" class="flat" aria-live="polite" hidden></div>
       <div class="seg zoom" role="group" aria-label="Model zoom">
         <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
         <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" id="resetBtn" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
       </div>
     </div>
     <div id="status" class="status" role="status">Type a chemical name to start.</div>
+    <div class="only3d">
     <form id="hlForm" class="hl" autocomplete="off">
       <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
       <button type="submit">Highlight</button>
@@ -54,18 +65,24 @@
         <button data-style="line">Wireframe</button>
         <button data-style="glass">Glass</button>
       </div>
-      <div class="seg" role="group" aria-label="View">
-        <button id="labelsBtn" aria-pressed="false">Labels</button>
-        <button id="hydrogensBtn" aria-pressed="true" class="on">Hydrogens</button>
-        <button id="spinBtn" aria-pressed="false">Spin</button>
-        <button id="resetBtn">Reset view</button>
-      </div>
-      <div class="seg" role="group" aria-label="Renderer" data-radio>
-        <button data-renderer="studio" class="on">Studio</button>
-        <button data-renderer="classic">Classic</button>
-      </div>
+      <details class="more">
+        <summary>Display settings</summary>
+        <div class="morebody">
+          <div class="seg" role="group" aria-label="Display options">
+            <button id="labelsBtn" aria-pressed="false">Labels</button>
+            <button id="hydrogensBtn" aria-pressed="true" class="on">Hydrogens</button>
+            <button id="spinBtn" aria-pressed="false">Spin</button>
+          </div>
+          <div class="seg" role="group" aria-label="Renderer" data-radio>
+            <button data-renderer="studio" class="on">Studio</button>
+            <button data-renderer="classic">Classic</button>
+          </div>
+        </div>
+      </details>
     </div>
     <p class="hint">Drag to rotate · scroll or pinch to zoom · right-drag or two-finger drag to move · double-click an atom to centre it</p>
+    </div>
+    <p class="hint only2d" hidden>2D views use the PubChem 2D record of the same compound. Wedges show stereochemistry. Use + and − to zoom.</p>
   </section>
 
   <aside class="info" id="info">
@@ -102,7 +119,8 @@
 <script src="resolve.js?v=15"></script>
 <script src="highlight.js?v=16"></script>
 <script src="isotopes.js?v=16"></script>
-<script src="app.js?v=17"></script>
+<script src="struct2d.js?v=1"></script>
+<script src="app.js?v=18"></script>
 <script src="atom-view.js?v=1"></script>
 <script src="ptable.js?v=16"></script>
 <script type="importmap">

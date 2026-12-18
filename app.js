@@ -12,7 +12,11 @@ const state = {
   isoRecord: new Map(), // isotopes given in the record (for example D₂O); "Reset" goes back to these
   facts: null, extra: null, parts: 1,
   parentName: undefined, // IUPAC name without isotope labels (undefined: loading, null: unknown)
-  hl: null // { results, atomColor: Map(index→colour), bondColor: Map(key→colour) }
+  hl: null, // { results, atomColor: Map(index→colour), bondColor: Map(key→colour) }
+  sview: '3d',          // structure view: '3d', 'skeletal', 'displayed' or 'condensed' (struct2d.js)
+  cid: null, smiles: null, sdf2d: null,
+  flat: null,           // { key, mol } or { key, err }: the 2D record of the current compound
+  flatZoom: 1
 };
 
 const ROD = '#9aa0a6';       // model-kit grey
@@ -162,6 +166,65 @@ function render() {
   }
   viewer.render();
 }
+
+// ---------- 2D structure views (struct2d.js) ----------
+
+// The 2D record of the same compound: PubChem 2D (same CID as the 3D model),
+// or a CACTUS 2D layout for a structure that is only known as SMILES.
+async function fetch2d() {
+  if (state.sdf2d) return state.sdf2d;
+  if (state.cid) return getText(`${PUG}/compound/cid/${state.cid}/SDF?record_type=2d`);
+  if (state.smiles) {
+    const sdf = await getText(`${CACTUS}/${encodeURIComponent(state.smiles)}/file?format=sdf`);
+    if (/V2000/.test(sdf)) return sdf;
+  }
+  throw new Error('No 2D structure is available for this compound.');
+}
+
+function setSview(v) {
+  state.sview = v;
+  document.querySelectorAll('[data-sview]').forEach(x => x.classList.toggle('on', x.dataset.sview === v));
+  const flat = v !== '3d';
+  $('flat').hidden = !flat;
+  document.querySelector('.only3d').hidden = flat;
+  document.querySelector('.only2d').hidden = !flat;
+  if (flat) { state.flatZoom = 1; renderFlat(); }
+  else { viewer.resize(); viewer.render(); window.Studio?.resize(); }
+}
+
+function renderFlat() {
+  if (state.sview === '3d') return;
+  const el = $('flat');
+  if (!state.model) { el.innerHTML = '<p class="msg">Load a molecule first.</p>'; return; }
+  const key = state.molKey;
+  if (!state.flat || state.flat.key !== key) {
+    state.flat = { key, loading: true };
+    el.innerHTML = '<p class="msg">Loading the 2D structure…</p>';
+    fetch2d().then(sdf => { if (state.molKey === key) { state.flat = { key, mol: parseMol2d(sdf) }; renderFlat(); } })
+      .catch(e => { if (state.molKey === key) { state.flat = { key, err: e.message || 'Could not load the 2D structure.' }; renderFlat(); } });
+    return;
+  }
+  if (state.flat.loading) return;
+  if (state.flat.err) { el.innerHTML = `<p class="msg">${esc(state.flat.err)}</p>`; return; }
+  const mol = state.flat.mol;
+  if (state.sview === 'condensed') {
+    const r = condensedFormula(mol);
+    const mf = state.facts?.MolecularFormula ? `Molecular formula: ${esc(pubchemFormulaText(state.facts.MolecularFormula))}` : '';
+    el.innerHTML = r.text
+      ? `<div class="sheet" style="font-size:${state.flatZoom}em"><div class="cond" aria-label="Condensed structural formula">${esc(r.text)}</div>${mf ? `<p class="sub">${mf}</p>` : ''}${r.note ? `<p class="sub">${esc(r.note)}</p>` : ''}</div>`
+      : `<p class="msg">Condensed formula: ${esc(r.reason)}</p>`;
+    return;
+  }
+  el.innerHTML = `<div class="sheet">${drawStructure(mol, state.sview)}</div>`;
+  const svg = el.querySelector('svg');
+  const w = +svg.getAttribute('width'), h = +svg.getAttribute('height');
+  const fit = Math.min((el.clientWidth - 140) / w, (el.clientHeight - 120) / h, 1.8);
+  const scale = Math.max(0.2, fit) * state.flatZoom;
+  svg.setAttribute('width', (w * scale).toFixed(0));
+  svg.setAttribute('height', (h * scale).toFixed(0));
+}
+new ResizeObserver(() => { if (state.sview !== '3d' && state.flat?.mol) renderFlat(); }).observe($('flat'));
+document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => setSview(b.dataset.sview)));
 
 // ---------- side panel ----------
 
@@ -386,6 +449,9 @@ async function show(query, { cid: forcedCid } = {}) {
     viewer.zoom(1.0);
     viewer.render();
     state.facts = facts; state.extra = { ...res, query, src: struct.src };
+    state.cid = cid || null; state.smiles = res.smiles || facts.SMILES || null;
+    state.sdf2d = struct.dim === '2D' ? struct.sdf : null;
+    renderFlat();
     state.parentName = undefined;
     if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
     else if (facts.SMILES) {
@@ -501,6 +567,7 @@ function applySpin() {
 toggle('spinBtn', 'spin', applySpin);
 function zoomModel(factor) {
   if (!state.model) return;
+  if (state.sview !== '3d') { state.flatZoom = Math.min(4, Math.max(0.3, state.flatZoom * factor)); return renderFlat(); }
   if (useStudio()) return Studio.zoom(factor);
   viewer.zoom(factor);
   viewer.render();
@@ -508,6 +575,7 @@ function zoomModel(factor) {
 $('zoomIn').addEventListener('click', () => zoomModel(1.2));
 $('zoomOut').addEventListener('click', () => zoomModel(1 / 1.2));
 $('resetBtn').addEventListener('click', () => {
+  if (state.sview !== '3d') { state.flatZoom = 1; return renderFlat(); }
   if (useStudio()) return Studio.fit();
   viewer.zoomTo(); viewer.zoom(1.0); viewer.render();
 });
