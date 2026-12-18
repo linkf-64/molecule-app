@@ -95,7 +95,7 @@ function drawStructure(mol, mode) {
     for (const a of mol.atoms) {
       if (!isH(a) || a.nb.length !== 1) continue;
       const x = a.nb[0], host = mol.atoms[x.to];
-      if (x.bond.stereo && host.elem === 'C') continue;
+      if (host.elem === 'H' || (x.bond.stereo && host.elem === 'C')) continue;
       hidden.add(a.i);
     }
   }
