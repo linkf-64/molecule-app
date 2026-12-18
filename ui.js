@@ -72,3 +72,14 @@ if (table && grid) {
   }).observe(table, { attributes: true, attributeFilter: ['hidden'] });
 }
 }
+
+// Settings wheel: close the panel on a click outside it or on Escape.
+{
+  const gear = document.getElementById('settings');
+  if (gear) {
+    document.addEventListener('pointerdown', e => { if (gear.open && !gear.contains(e.target)) gear.open = false; });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && gear.open) { gear.open = false; gear.querySelector('summary').focus(); }
+    });
+  }
+}

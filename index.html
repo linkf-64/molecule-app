@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <header class="bar">
@@ -33,54 +33,59 @@
   <section class="stage">
     <div class="stagebar">
       <div class="seg sview" role="group" aria-label="Structure view" data-radio>
-        <button data-sview="3d" class="on">3D model</button>
+        <button data-sview="3d" class="on" aria-label="3D model">3D</button>
         <button data-sview="skeletal">Skeletal</button>
         <button data-sview="displayed">Displayed</button>
         <button data-sview="condensed">Condensed</button>
       </div>
+      <details class="gear" id="settings">
+        <summary aria-label="Display settings" title="Display settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+        </summary>
+        <div class="gearbody" role="group" aria-label="Display settings">
+          <h4>Show</h4>
+          <div class="seg" role="group" aria-label="Display options">
+            <button id="labelsBtn" aria-pressed="false">Labels</button>
+            <button id="hydrogensBtn" aria-pressed="true" class="on">Hydrogens</button>
+            <button id="spinBtn" aria-pressed="false">Spin</button>
+          </div>
+          <h4>Renderer</h4>
+          <div class="seg" role="group" aria-label="Renderer" data-radio>
+            <button data-renderer="studio" class="on">Studio</button>
+            <button data-renderer="classic">Classic</button>
+          </div>
+          <h4>Mouse and touch</h4>
+          <p class="hint">Drag to rotate. Scroll or pinch to zoom. Right-drag or two-finger drag to move. Double-click an atom to centre it.</p>
+        </div>
+      </details>
     </div>
     <div class="view3d">
       <div id="viewer" aria-label="3D molecule view"></div>
       <div id="studio" aria-label="3D molecule view, studio renderer" hidden></div>
       <div id="flat" class="flat" aria-live="polite" hidden></div>
+      <div id="status" class="status" role="status">Type a chemical name to start.</div>
       <div class="seg zoom" role="group" aria-label="Model zoom">
         <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
         <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
         <button type="button" id="resetBtn" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
       </div>
     </div>
-    <div id="status" class="status" role="status">Type a chemical name to start.</div>
     <div class="only3d">
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Model style" data-radio>
+        <button data-style="ballstick" class="on">Ball and stick</button>
+        <button data-style="glass">Glass</button>
+        <button data-style="stick">Sticks</button>
+        <button data-style="sphere">Space-filling</button>
+        <button data-style="line">Wireframe</button>
+      </div>
+    </div>
     <form id="hlForm" class="hl" autocomplete="off">
       <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
       <button type="submit">Highlight</button>
       <button type="button" id="hlClear">Clear</button>
     </form>
     <div id="hlResult" class="hlresult" aria-live="polite"></div>
-    <div class="tools">
-      <div class="seg" role="group" aria-label="Model style" data-radio>
-        <button data-style="ballstick" class="on">Ball and stick</button>
-        <button data-style="stick">Sticks</button>
-        <button data-style="sphere">Space-filling</button>
-        <button data-style="line">Wireframe</button>
-        <button data-style="glass">Glass</button>
-      </div>
-      <details class="more">
-        <summary>Display settings</summary>
-        <div class="morebody">
-          <div class="seg" role="group" aria-label="Display options">
-            <button id="labelsBtn" aria-pressed="false">Labels</button>
-            <button id="hydrogensBtn" aria-pressed="true" class="on">Hydrogens</button>
-            <button id="spinBtn" aria-pressed="false">Spin</button>
-          </div>
-          <div class="seg" role="group" aria-label="Renderer" data-radio>
-            <button data-renderer="studio" class="on">Studio</button>
-            <button data-renderer="classic">Classic</button>
-          </div>
-        </div>
-      </details>
-    </div>
-    <p class="hint">Drag to rotate · scroll or pinch to zoom · right-drag or two-finger drag to move · double-click an atom to centre it</p>
     </div>
     <p class="hint only2d" hidden>2D views use the PubChem 2D record of the same compound. Wedges show stereochemistry. Use + and − to zoom.</p>
   </section>
@@ -120,8 +125,8 @@
 <script src="resolve.js?v=16"></script>
 <script src="highlight.js?v=16"></script>
 <script src="isotopes.js?v=16"></script>
-<script src="struct2d.js?v=3"></script>
-<script src="app.js?v=20"></script>
+<script src="struct2d.js?v=4"></script>
+<script src="app.js?v=21"></script>
 <script src="atom-view.js?v=2"></script>
 <script src="ptable.js?v=17"></script>
 <script type="importmap">
@@ -131,6 +136,6 @@
 } }
 </script>
 <script type="module" src="studio.js?v=21"></script>
-<script src="ui.js?v=20"></script>
+<script src="ui.js?v=21"></script>
 </body>
 </html>

@@ -78,13 +78,23 @@ function spreadDir(A, B) {
   return v.norm(v.cross(d, t));
 }
 
+// Rods of one colour go into one 3Dmol shape: one mesh and one draw call.
+// A shape per rod (the old way) made Classic run at about 6 frames per
+// second for cholesterol, because every rod was its own WebGL draw call.
+// A 3Dmol shape has one colour, so there is one shape per colour.
+let rodShapes = new Map();
+function shapeFor(shapes, color, extra = {}) {
+  if (!shapes.has(color)) shapes.set(color, viewer.addShape({ color, ...extra }));
+  return shapes.get(color);
+}
 function rod(p, q, radius, color, dashed) {
-  viewer.addCylinder({ start: p, end: q, radius, color, fromCap: 1, toCap: 1, dashed: !!dashed, dashLength: 0.18, gapLength: 0.12 });
+  shapeFor(rodShapes, color).addCylinder({ start: p, end: q, radius, color, fromCap: 1, toCap: 1, dashed: !!dashed, dashLength: 0.18, gapLength: 0.12 });
 }
 
 function drawBonds() {
   const sz = ROD_SIZE[state.style];
   if (!sz) return;
+  rodShapes = new Map();
   for (const bd of state.bonds) {
     const A = state.byIndex.get(bd.a), B = state.byIndex.get(bd.b);
     if (!visible(A) || !visible(B)) continue;
@@ -150,13 +160,14 @@ function render() {
 
   // Halos round highlighted atoms.
   if (state.hl) {
+    const halos = new Map();
     const base = state.style === 'sphere' ? 1.15 : state.style === 'line' ? 0.45 : 0.62;
     for (const [i, col] of state.hl.atomColor) {
       const a = state.byIndex.get(i);
       if (!visible(a)) continue;
       const vdw = $3Dmol.elementVdwRadius?.(a.elem) ?? 1.6;
       const r = state.style === 'sphere' ? vdw * base : base * (a.elem === 'H' ? 0.75 : 1);
-      viewer.addSphere({ center: { x: a.x, y: a.y, z: a.z }, radius: r, color: col, opacity: 0.5 });
+      shapeFor(halos, col, { opacity: 0.5 }).addSphere({ center: { x: a.x, y: a.y, z: a.z }, radius: r, color: col });
     }
   }
 
@@ -275,8 +286,13 @@ function renderFacts(f, extra) {
     ['Model', extra.src],
     ['Found by', extra.how + (extra.corrected ? ` (corrected from “${extra.query}”)` : '')]
   ];
-  $('facts').innerHTML = rows.filter(r => r[1]).map(([k, val, html, cls]) =>
-    `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${html ? val : esc(val)}</dd>`).join('');
+  // Values longer than about three lines get "Show all".
+  $('facts').innerHTML = rows.filter(r => r[1]).map(([k, val, html, cls]) => {
+    const body = html ? val : esc(val);
+    const long = String(val).replace(/<[^>]+>/g, '').length > 110;
+    const c = [cls, long && 'long'].filter(Boolean).join(' ');
+    return `<dt>${k}</dt><dd${c ? ` class="${c}"` : ''}>${long ? `<span class="clamp">${body}</span><button type="button" class="showall" aria-expanded="false">Show all</button>` : body}</dd>`;
+  }).join('');
 }
 
 // IUPAC name for the current isotopes. PubChem's name is right for ordinary
@@ -528,6 +544,13 @@ $('q').addEventListener('input', () => {
   }, 250);
 });
 
+$('facts').addEventListener('click', e => {
+  const b = e.target.closest('.showall');
+  if (!b) return;
+  const open = b.parentElement.classList.toggle('open');
+  b.textContent = open ? 'Show less' : 'Show all';
+  b.setAttribute('aria-expanded', open);
+});
 $('isoPanel').addEventListener('change', e => { const s = e.target.closest('select[data-iso]'); if (s) setIsotope(s.dataset.iso, s.value); });
 $('isoPanel').addEventListener('click', e => {
   if (!e.target.closest('#isoReset')) return;
