@@ -195,9 +195,25 @@ const hasStereo2d = mol => mol.bonds.some(bd => bd.stereo === 1 || bd.stereo ===
 
 // Group text for one atom: symbol, its H, its charge. Water-like single
 // atoms put H first (H₂O, H₂S, HCl).
+// An isotope label stays on the symbol: ²H, ¹³C.
+const isoSym2d = a => (a.iso ? sup2d(a.iso) : '') + a.elem;
 function atomText(mol, a, nH) {
   const h = nH ? 'H' + (nH > 1 ? sub2d(nH) : '') : '';
-  return a.elem + h + charge2d(a.charge);
+  return isoSym2d(a) + h + charge2d(a.charge);
+}
+
+// Molecular formula with isotope labels (²H₂O), Hill order. Null when the
+// record has no isotope labels: then the PubChem formula is correct.
+function isoFormula2d(mol) {
+  if (!mol.atoms.some(a => a.iso)) return null;
+  const cnt = new Map();
+  for (const a of mol.atoms) { const k = isoSym2d(a); cnt.set(k, (cnt.get(k) || 0) + 1); }
+  const key = k => { const m = /^([⁰¹²³⁴⁵⁶⁷⁸⁹]*)(.+)$/.exec(k); return { e: m[2], iso: m[1] ? +m[1].replace(/./g, d => SUP2D.indexOf(d)) : 0 }; };
+  const hasC = [...cnt.keys()].some(k => key(k).e === 'C');
+  const rank = e => hasC ? (e === 'C' ? '0' : e === 'H' ? '1' : '2' + e) : e;
+  const keys = [...cnt.keys()].sort((x, y) => { const a = key(x), b = key(y); return rank(a.e) < rank(b.e) ? -1 : rank(a.e) > rank(b.e) ? 1 : a.iso - b.iso; });
+  const q = mol.atoms.reduce((s, a) => s + (a.charge || 0), 0);
+  return keys.map(k => k + (cnt.get(k) > 1 ? sub2d(cnt.get(k)) : '')).join('') + charge2d(q);
 }
 
 function condensedFormula(mol) {
@@ -210,7 +226,7 @@ function condensedFormula(mol) {
   if (heavy.length === 1) {
     const a = heavy[0], n = hCount(mol, a);
     const h = n ? 'H' + (n > 1 ? sub2d(n) : '') : '';
-    return { text: (/^(O|S|Se|Te|F|Cl|Br|I)$/.test(a.elem) ? h + a.elem : a.elem + h) + charge2d(a.charge) };
+    return { text: (/^(O|S|Se|Te|F|Cl|Br|I)$/.test(a.elem) ? h + isoSym2d(a) : isoSym2d(a) + h) + charge2d(a.charge) };
   }
 
   // One carbon with only halogens on it: CHCl₃, CH₂Cl₂, CCl₄.
@@ -260,10 +276,14 @@ function condensedFormula(mol) {
     const pre = x.bond.order === 2 ? '=' : x.bond.order === 3 ? '≡' : '';
     return pre + branch(x.to, u);
   };
+  // A terminal =O or =S after an organic carbon is written bare (CH₃CHO).
+  // Other double bonds keep their sign: O=O, O=C=O, O=S=O.
   const bondSym = (a, b, bd) => {
     if (bd.order === 3) return '≡';
-    if (bd.order === 2 && !((b.elem === 'O' || b.elem === 'S') && heavyNb(mol, b).length === 1)) return '=';
-    return '';
+    if (bd.order !== 2) return '';
+    const bare = (b.elem === 'O' || b.elem === 'S') && heavyNb(mol, b).length === 1 && a.elem === 'C' &&
+      (hCount(mol, a) > 0 || heavyNb(mol, a).some(x => x.to !== b.i && mol.atoms[x.to].elem === 'C'));
+    return bare ? '' : '=';
   };
   // Same groups together: (CH₃)₂. "O" from =O stays bare. One-atom groups such as OH need parentheses inside a chain.
   const groupSubs = subs => {
@@ -284,7 +304,7 @@ function condensedFormula(mol) {
     const subs = heavyNb(mol, a).filter(x => x.to !== prev && x.to !== next).map(x => subText(x, u));
     // A first atom that is not carbon writes its H first: HOCH₂…, H₂NCH₂….
     const nH = hCount(mol, a);
-    let t = idx === 0 && a.elem !== 'C' && nH ? 'H' + (nH > 1 ? sub2d(nH) : '') + a.elem + charge2d(a.charge) : atomText(mol, a, nH);
+    let t = idx === 0 && a.elem !== 'C' && nH ? 'H' + (nH > 1 ? sub2d(nH) : '') + isoSym2d(a) + charge2d(a.charge) : atomText(mol, a, nH);
     t += groupSubs(subs);
     let sym = '';
     if (next !== -1) {

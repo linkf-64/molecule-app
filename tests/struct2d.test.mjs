@@ -12,10 +12,19 @@ const mol = async cid => { ctx.sdf = await (await fetch(`${PUG}/compound/cid/${c
 for (const [name, cid, want] of [['propan-2-ol', 3776, 'CH₃CH(OH)CH₃'], ['ethanol', 702, 'CH₃CH₂OH'], ['acetic acid', 176, 'CH₃COOH'],
   ['acetone', 180, 'CH₃COCH₃'], ['acetaldehyde', 177, 'CH₃CHO'], ['hexane', 8058, 'CH₃(CH₂)₄CH₃'], ['ethene', 6325, 'CH₂=CH₂'],
   ['ethyne', 6326, 'CH≡CH'], ['water', 962, 'H₂O'], ['ammonia', 222, 'NH₃'], ['chloroform', 6212, 'CHCl₃'],
-  ['glycerol', 753, 'HOCH₂CH(OH)CH₂OH'], ['methyl acetate', 6584, 'CH₃COOCH₃'], ['benzene', 241, null], ['sodium chloride', 5234, null]]) {
+  ['glycerol', 753, 'HOCH₂CH(OH)CH₂OH'], ['methyl acetate', 6584, 'CH₃COOCH₃'], ['benzene', 241, null], ['sodium chloride', 5234, null],
+  ['propanal', 527, 'CH₃CH₂CHO'], ['oxygen', 977, 'O=O'], ['carbon dioxide', 280, 'O=C=O'], ['sulfur dioxide', 1119, 'O=S=O'],
+  ['heavy water', 24602, '²HO²H'], ['tritium oxide', 104752, '³HO³H']]) {
   ctx.m = await mol(cid);
   const r = vm.runInContext('condensedFormula(m)', ctx);
   check(`condensed ${name}`, r.text === want, `got ${r.text ?? r.reason}`);
+}
+
+// Molecular formula line keeps isotope labels; plain records use PubChem.
+for (const [name, cid, want] of [['heavy water', 24602, '²H₂O'], ['tritium oxide', 104752, '³H₂O'], ['water', 962, null]]) {
+  ctx.m = await mol(cid);
+  const f = vm.runInContext('isoFormula2d(m)', ctx);
+  check(`isotope formula ${name}`, f === want, `got ${f}`);
 }
 
 // L-alanine: wedge kept in both 2D views; condensed text warns about stereochemistry.

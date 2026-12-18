@@ -209,7 +209,9 @@ function renderFlat() {
   const mol = state.flat.mol;
   if (state.sview === 'condensed') {
     const r = condensedFormula(mol);
-    const mf = state.facts?.MolecularFormula ? `Molecular formula: ${esc(pubchemFormulaText(state.facts.MolecularFormula))}` : '';
+    // PubChem gives H2O for D₂O: with isotope labels, use the formula of the record.
+    const isoMf = isoFormula2d(mol);
+    const mf = isoMf ? `Molecular formula: ${esc(isoMf)}` : state.facts?.MolecularFormula ? `Molecular formula: ${esc(pubchemFormulaText(state.facts.MolecularFormula))}` : '';
     el.innerHTML = r.text
       ? `<div class="sheet" style="font-size:${state.flatZoom}em"><div class="cond" aria-label="Condensed structural formula">${esc(r.text)}</div>${mf ? `<p class="sub">${mf}</p>` : ''}${r.note ? `<p class="sub">${esc(r.note)}</p>` : ''}</div>`
       : `<p class="msg">Condensed formula: ${esc(r.reason)}</p>`;
