@@ -146,7 +146,10 @@ function isotopeChoices(sym) {
   return list.sort((a, b) => a.massNumber - b.massNumber);
 }
 const findIsotope = (sym, A) => (ISOTOPES?.[sym] || []).find(i => i.massNumber === A);
-const hasStableIsotope = sym => (ISOTOPES?.[sym] || []).some(i => i.abundance > 0 || /stable/i.test(i.halfLife || ''));
+// Stability and natural abundance are separate facts: Bi, Th, Pa and U occur
+// in nature but have no stable isotope (M4 QA).
+const hasStableIsotope = sym => (ISOTOPES?.[sym] || []).some(i => /^stable$/i.test((i.halfLife || '').trim()));
+const hasNaturalAbundance = sym => (ISOTOPES?.[sym] || []).some(i => i.abundance > 0);
 
 function standardWeight(sym) {
   const e = ELEMENT_DATA?.[sym];

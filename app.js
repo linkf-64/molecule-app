@@ -190,7 +190,7 @@ function renderFacts(f, extra) {
   const rows = [
     ['IUPAC name', f.IUPACName],
     ['Formula', f.MolecularFormula?.replace(/(\d+)/g, '<sub>$1</sub>'), true],
-    ['Molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
+    ['PubChem molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
     ['Molar mass with isotopes', isoMassText(), true],
     ['Charge', f.Charge ? String(f.Charge) : null],

@@ -75,7 +75,10 @@ check('sodium acetate: 2 parts, acetate bonds kept', m.parts.length === 2 && m.b
 // Isotope choices and elements without a stable isotope.
 check('H choices: ¹H ²H ³H', JSON.stringify(run('isotopeChoices("H").map(i => i.massNumber)')) === '[1,2,3]');
 check('Tc and Pm have no stable isotope', !run('hasStableIsotope("Tc")') && !run('hasStableIsotope("Pm")'));
-check('Bi has a natural isotope (²⁰⁹Bi)', run('hasStableIsotope("Bi")'));
+check('Tc and Pm have no natural abundance', !run('hasNaturalAbundance("Tc")') && !run('hasNaturalAbundance("Pm")'));
+check('Bi: natural abundance (²⁰⁹Bi) but no stable isotope', run('hasNaturalAbundance("Bi")') && !run('hasStableIsotope("Bi")'));
+check('Th, Pa, U: natural abundance, no stable isotope', run('["Th", "Pa", "U"].every(s => hasNaturalAbundance(s) && !hasStableIsotope(s))'));
+check('H, C, Ta: stable and natural', run('["H", "C", "Ta"].every(s => hasNaturalAbundance(s) && hasStableIsotope(s))'));
 check('Tc standard weight falls back to ⁹⁷Tc mass', Math.round(run('standardWeight("Tc")')) === 97);
 check('C-13 highlight term', run('parseTerm("C-13").A') === 13 && run('parseTerm("¹³C").elem') === 'C');
 

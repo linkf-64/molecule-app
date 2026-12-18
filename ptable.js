@@ -80,7 +80,10 @@ function renderCard() {
 function isotopeTable(sym) {
   if (typeof ISOTOPES === 'undefined' || !ISOTOPES) return '<h4>Isotopes</h4><p class="tip">Isotope data is loading…</p>';
   const list = isotopeChoices(sym);
-  const note = hasStableIsotope(sym) ? '' : '<p class="tip">No stable isotope. No natural abundance is listed.</p>';
+  const notes = [];
+  if (!hasStableIsotope(sym)) notes.push('No stable isotope.');
+  if (!hasNaturalAbundance(sym)) notes.push('No natural abundance is listed.');
+  const note = notes.length ? `<p class="tip">${notes.join(' ')}</p>` : '';
   if (!list.length) return `<h4>Isotopes</h4>${note}<p class="tip">No isotope lives 1 s or more.</p>`;
   return `<h4>Isotopes</h4>${note}<table class="isotab"><thead><tr><th>Isotope</th><th>Mass (u)</th><th>Abundance</th><th>Half-life</th></tr></thead><tbody>` +
     list.map(i => `<tr><td>${esc(isotopeLabel(sym, i.massNumber))}</td><td>${i.mass.toFixed(6)}</td><td>${abundanceText(i)}</td><td>${esc(halfLifeText(i))}</td></tr>`).join('') +
