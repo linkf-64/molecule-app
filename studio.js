@@ -394,6 +394,15 @@ renderer.domElement.addEventListener('pointerleave', () => { tip.hidden = true; 
 window.Studio = {
   draw,
   fit: () => fit(),
+  zoom(factor) {
+    // Dolly relative to the current target so a pan stays in place.
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = THREE.MathUtils.clamp(offset.length() / factor, camera.near * 5, camera.far / 2);
+    camera.position.copy(controls.target).add(offset.setLength(distance));
+    userMoved = true;
+    controls.update();
+    dirty = true;
+  },
   spin: on => { controls.autoRotate = !!on; dirty = true; },
   show: on => { host.hidden = !on; if (on) { resize(); dirty = true; } },
   resize,

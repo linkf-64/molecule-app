@@ -499,6 +499,14 @@ function applySpin() {
   window.Studio?.spin(state.spin && useStudio());
 }
 toggle('spinBtn', 'spin', applySpin);
+function zoomModel(factor) {
+  if (!state.model) return;
+  if (useStudio()) return Studio.zoom(factor);
+  viewer.zoom(factor);
+  viewer.render();
+}
+$('zoomIn').addEventListener('click', () => zoomModel(1.2));
+$('zoomOut').addEventListener('click', () => zoomModel(1 / 1.2));
 $('resetBtn').addEventListener('click', () => {
   if (useStudio()) return Studio.fit();
   viewer.zoomTo(); viewer.zoom(1.0); viewer.render();
