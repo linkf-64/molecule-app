@@ -314,22 +314,29 @@ function draw(s) {
   // Re-fit the camera only for a new molecule (keep the view on restyle/highlight).
   // Always keep the radius of the current style, so Reset view fits Glass and
   // space-filling spheres too (M4 QA: NaCl clipped after Glass → Reset view).
+  const grew = Math.abs(radius - lastRadius) > 1e-3;
   lastRadius = radius;
   if (fitted !== s.key) { fitted = s.key; fit(radius); }
+  // Style change (for example ball and stick → Glass) before the user zoomed,
+  // panned or rotated: fit the new size, keep the direction (and any Spin angle).
+  // After a manual change, keep the user's view (M4 QA: Na⁺ clipped on Glass).
+  else if (grew && !userMoved) fit(radius, { keepDirection: true });
   dirty = true;
 }
 
-let lastRadius = 5;
+let lastRadius = 5, userMoved = false;
 const FIT_MARGIN = 1.12;
-function fit(radius = lastRadius) {
+function fit(radius = lastRadius, { keepDirection = false } = {}) {
   lastRadius = radius;
+  userMoved = false;
   // Fit the sphere to the smaller of the vertical and horizontal fields of view.
   const vf = THREE.MathUtils.degToRad(camera.fov / 2);
   const hf = Math.atan(Math.tan(vf) * camera.aspect);
   // Keep a margin around the outer spheres (FIT_MARGIN × the bounding sphere).
   const dist = radius * FIT_MARGIN / Math.sin(Math.min(vf, hf));
   controls.target.set(0, 0, 0);
-  camera.position.set(0, radius * 0.25, dist);
+  if (keepDirection && camera.position.lengthSq() > 1e-9) camera.position.setLength(Math.hypot(dist, radius * 0.25));
+  else camera.position.set(0, radius * 0.25, dist);
   camera.near = dist / 100; camera.far = dist * 10;
   camera.updateProjectionMatrix();
   controls.update();
@@ -355,6 +362,8 @@ const ro = new ResizeObserver(resize);
 ro.observe(host);
 
 controls.addEventListener('change', () => { dirty = true; });
+// 'start' fires only for user input (drag, wheel, pinch), not for Spin.
+controls.addEventListener('start', () => { userMoved = true; });
 renderer.setAnimationLoop(() => {
   if (host.hidden) return;
   const moving = controls.update();
@@ -385,6 +394,6 @@ window.Studio = {
   spin: on => { controls.autoRotate = !!on; dirty = true; },
   show: on => { host.hidden = !on; if (on) { resize(); dirty = true; } },
   resize,
-  _debug: () => ({ aspect: camera.aspect, dist: camera.position.length(), w: host.clientWidth, h: host.clientHeight, r: lastRadius })
+  _debug: () => ({ aspect: camera.aspect, dist: camera.position.length(), w: host.clientWidth, h: host.clientHeight, r: lastRadius, userMoved })
 };
 window.dispatchEvent(new Event('studio-ready'));
