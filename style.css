@@ -251,3 +251,15 @@ a{color:var(--nitrogen)}
   .ptview{flex:1;overflow-y:auto;max-width:none;width:100%}
   .ptview>*{max-width:1400px;margin-left:auto;margin-right:auto}
 }
+
+.atom-view{margin:14px 0 18px;clear:both}
+.atom-tools,.atom-counts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.atom-tools button,.atom-link{border:1px solid var(--rule);border-radius:8px;color:var(--ink);background:var(--paper-2);font:600 14px var(--sans);padding:9px 12px;cursor:pointer;min-height:40px}
+.atom-tools button[aria-pressed=true]{background:var(--stage);color:white}
+.atom-figure{background:var(--stage);border-radius:12px;color:#eaf4ff;margin-top:8px;padding:8px}
+.atom-figure svg,.atom-figure canvas{width:100%;max-width:290px;margin:auto;display:block}
+.atom-counts{font:13px var(--mono);justify-content:center;padding:5px}
+.atom-counts span,.atom-counts select{background:#193e60;color:#dff6ff;border-radius:5px;padding:5px;border:none}
+.atom-counts span:last-child{color:#ffca64}
+.atom-counts select{font:inherit;min-height:35px;padding:4px 12px}
+.atom-explain{font:14px/1.45 var(--sans);color:var(--muted);margin:8px 0}

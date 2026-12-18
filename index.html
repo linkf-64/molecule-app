@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <header class="bar">
@@ -86,6 +86,7 @@
 <section id="tableView" class="ptview" hidden>
   <div class="pthead">
     <h2>Periodic table</h2>
+    <button id="openCloud" class="atom-link" type="button">Hydrogen electron cloud</button>
     <span class="field"><input id="ptFind" type="search" placeholder="Find: name, symbol or number" aria-label="Find an element"></span>
   </div>
   <div id="ptKey" class="ptkey"></div>
@@ -102,7 +103,8 @@
 <script src="highlight.js?v=16"></script>
 <script src="isotopes.js?v=16"></script>
 <script src="app.js?v=17"></script>
-<script src="ptable.js?v=15"></script>
+<script src="atom-view.js?v=1"></script>
+<script src="ptable.js?v=16"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",

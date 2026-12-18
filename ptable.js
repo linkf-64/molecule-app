@@ -68,13 +68,27 @@ function renderCard() {
   $('ptCard').innerHTML = `
     <div class="big" style="--c:${catColor[e.category]}"><span>${e.z}</span><b>${e.symbol}</b></div>
     <h3>${esc(e.name)}${e.predicted ? ' <small>(predicted properties)</small>' : ''}</h3>
+    <div class="atom-view"></div>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     ${isotopeTable(e.symbol)}
     <div class="cardbtns">
       ${n ? `<button data-act="hl">Highlight ${n} ${n === 1 ? 'atom' : 'atoms'} in ${esc(window.molApp.title())}</button>` : ''}
       <button data-act="load">Show ${esc(e.name.toLowerCase())} as a substance</button>
     </div>`;
+  const panel = $('ptCard').querySelector('.atom-view');
+  mountAtomView(panel, e, elements);
+  const link = panel.querySelector('.atom-link');
+  if (link) link.onclick = openCloud;
 }
+
+function openCloud() {
+    $('ptFind').value = '';
+    catFilter = null;
+    select('H');
+    $('ptCard').querySelector('[data-mode="cloud"]').click();
+    $('ptCard').scrollIntoView({block:'start'});
+}
+$('openCloud').onclick = openCloud;
 
 // Isotopes with a half-life of 1 s or more, or a natural abundance (M4).
 function isotopeTable(sym) {
@@ -104,7 +118,7 @@ function setView(v) {
 }
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 
-$('ptGrid').addEventListener('click', e => { const b = e.target.closest('.el'); if (b) select(b.dataset.sym); });
+$('ptGrid').addEventListener('click', e => { const b = e.target.closest('.el'); if (b) { select(b.dataset.sym); if (matchMedia('(max-width:1100px)').matches) $('ptCard').scrollIntoView({block:'start'}); } });
 $('ptKey').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; catFilter = catFilter === b.dataset.cat ? null : b.dataset.cat; renderGrid(); });
 $('ptFind').addEventListener('input', () => {
   renderGrid();
