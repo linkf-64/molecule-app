@@ -39,5 +39,16 @@ const count = (svg, re) => (svg.match(re) || []).length;
 const e1 = vm.runInContext("drawStructure(m, 'skeletal')", ctx), e2 = vm.runInContext("drawStructure(m, 'displayed')", ctx);
 check('ethanol skeletal: one label (OH)', count(e1, /<text/g) === 1 && />OH</.test(e1), e1.match(/<text[^>]*>(.*?)<\/text>/g)?.join(' '));
 check('ethanol displayed: nine labels (2 C, 1 O, 6 H)', count(e2, /<text/g) === 9);
+// Label boxes of different atoms do not overlap (citric acid-2,4-¹³C₂: ¹³CH₂ ran into HO).
+const overlap = (r, q) => Math.max(0, Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0)) * Math.max(0, Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0));
+for (const [name, cid] of [['citric acid-2,4-¹³C₂', 12303294], ['citric acid', 311], ['aspirin', 2244], ['glucose', 5793], ['L-alanine', 5950]]) {
+  ctx.m = await mol(cid);
+  for (const mode of ['skeletal', 'displayed']) {
+    ctx.mode = mode; vm.runInContext('drawStructure(m, mode)', ctx);
+    const B = vm.runInContext('drawStructure.boxes', ctx); let n = 0;
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) for (const r of B[i]) for (const q of B[j]) if (overlap(r, q) > 4) n++;
+    check(`${name} ${mode}: no label overlap`, n === 0, `${n} overlaps`);
+  }
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

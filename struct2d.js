@@ -173,17 +173,73 @@ function drawStructure(mol, mode) {
     line(p, q, 1.8, bd.order === 4 ? '4 3' : '');
   }
 
-  for (const { a, nH, hLeft } of label.values()) {
-    const p = P(a), col = ink2d(a.elem);
+  // Label places. Each label with H can put the H right, left, below or above
+  // the symbol. Pick the place with the least overlap with other labels and
+  // with bond lines (citric acid: ¹³CH₂ ran into HO before).
+  const segs = [];
+  for (const bd of mol.bonds) {
+    if (hidden.has(bd.a) || hidden.has(bd.b)) continue;
+    const p0 = P(mol.atoms[bd.a]), q0 = P(mol.atoms[bd.b]);
+    segs.push([trim(p0, q0, bd.a), trim(q0, p0, bd.b)]);
+  }
+  // Widths measured in Chromium: IBM Plex Sans 600, 17 px (H 12.2, O 12.1, Cl 15.9, H₂ 18.8).
+  const textW = t => [...t].reduce((w, c) => w + (/[A-Z]/.test(c) ? 12.2 : 4.5), 0);
+  const sizes = a => ({ iso: a.iso ? 6 * String(a.iso).length : 0, el: textW(a.elem === 'H' && a.iso ? 'H' : a.elem), chg: a.charge ? 7 + (Math.abs(a.charge) > 1 ? 6 : 0) : 0 });
+  const box = (lab, mode) => {
+    const p = P(lab.a), z = sizes(lab.a), hW = 12.2 + (lab.nH > 1 ? 6.6 : 0);
+    const symL = p.x - z.el / 2 - z.iso, symR = p.x + z.el / 2 + z.chg;
+    const sym = { x0: symL, y0: p.y - 8, x1: symR, y1: p.y + 8 };
+    if (!lab.nH) return { all: [sym], h: null };
+    let h;
+    if (mode === 'right') h = { x0: p.x + z.el / 2, y0: p.y - 8, x1: p.x + z.el / 2 + hW, y1: p.y + 10 };
+    else if (mode === 'left') h = { x0: symL - hW, y0: p.y - 8, x1: symL, y1: p.y + 10 };
+    else if (mode === 'below') h = { x0: p.x - hW / 2, y0: p.y + 10, x1: p.x + hW / 2, y1: p.y + 28 };
+    else h = { x0: p.x - hW / 2, y0: p.y - 26, x1: p.x + hW / 2, y1: p.y - 9 };
+    if (mode === 'right') sym.x1 += hW;   // charge goes after the H
+    return { all: [sym, h], h };
+  };
+  // 3 px margin: labels that only touch also count, so they keep a small gap.
+  const area = (r, q, m = 3) => Math.max(0, Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0) + m) * Math.max(0, Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0) + m);
+  const hits = r => segs.reduce((n, [p, q]) => {
+    for (let t = 0; t <= 1; t += 1 / 12) {
+      const x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t;
+      if (x > r.x0 + 1 && x < r.x1 - 1 && y > r.y0 + 1 && y < r.y1 - 1) return n + 1;
+    }
+    return n;
+  }, 0);
+  const placed = new Map();
+  for (const lab of label.values()) placed.set(lab.a.i, box(lab, 'right').all.slice(0, 1));
+  // Two passes: in the second, each label sees where the later labels went.
+  for (let pass = 0; pass < 2; pass++) for (const lab of label.values()) {
+    if (!lab.nH) { lab.mode = 'mid'; continue; }
+    const pref = lab.hLeft ? 'left' : 'right';
+    let best = null, bestScore = Infinity;
+    for (const mode of ['right', 'left', 'below', 'above']) {
+      const b = box(lab, mode);
+      let sc = 40 * hits(b.h) + (mode === pref ? 0 : mode === 'right' || mode === 'left' ? 2 : 6);
+      for (const [i, rs] of placed) if (i !== lab.a.i) for (const r of rs) for (const q of b.all) sc += area(q, r);
+      if (sc < bestScore) { bestScore = sc; best = { mode, b }; }
+    }
+    lab.mode = best.mode;
+    placed.set(lab.a.i, best.b.all);
+  }
+  drawStructure.boxes = [...placed.values()];   // per atom, for the tests
+
+  for (const lab of label.values()) {
+    const { a, nH, mode } = lab;
+    const p = P(a), col = ink2d(a.elem), z = sizes(a);
     const iso = a.iso ? `<tspan font-size="10" dy="-6">${a.iso}</tspan><tspan dy="6"></tspan>` : '';
     const chg = a.charge ? `<tspan font-size="11" dy="-7">${charge2d(a.charge)}</tspan>` : '';
     const hs = nH ? `H${nH > 1 ? `<tspan font-size="11" dy="4">${nH}</tspan><tspan dy="-4"></tspan>` : ''}` : '';
     const sym = `${iso}${a.elem === 'H' && a.iso ? 'H' : a.elem}`;
-    const body = hLeft ? `${hs}${sym}${chg}` : `${sym}${hs}${chg}`;
-    // Anchor on the element symbol: start/end so that H text grows away from the bonds.
-    const anchor = !nH ? 'middle' : hLeft ? 'end' : 'start';
-    const tx = anchor === 'middle' ? p.x : hLeft ? p.x + 6 : p.x - 6;
-    out.push(`<text x="${tx.toFixed(1)}" y="${(p.y + 6).toFixed(1)}" text-anchor="${anchor}" fill="${col}" font-size="17" font-weight="600">${body}</text>`);
+    const y = (p.y + 6).toFixed(1), attrs = `fill="${col}" font-size="17" font-weight="600"`;
+    // The element symbol stays centred on the atom; the H text grows away from it.
+    if (mode === 'right') out.push(`<text x="${(p.x - z.el / 2 - z.iso).toFixed(1)}" y="${y}" text-anchor="start" ${attrs}>${sym}${hs}${chg}</text>`);
+    else if (mode === 'left') out.push(`<text x="${(p.x + z.el / 2 + z.chg).toFixed(1)}" y="${y}" text-anchor="end" ${attrs}>${hs}${sym}${chg}</text>`);
+    else {
+      out.push(`<text x="${(p.x - z.el / 2 - z.iso).toFixed(1)}" y="${y}" text-anchor="start" ${attrs}>${sym}${chg}</text>`);
+      if (nH) out.push(`<text x="${p.x.toFixed(1)}" y="${(p.y + 6 + (mode === 'below' ? 19 : -17)).toFixed(1)}" text-anchor="middle" ${attrs}>${hs}</text>`);
+    }
   }
   const title = mode === 'skeletal' ? 'Skeletal formula' : 'Displayed formula';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${title}" font-family="IBM Plex Sans, system-ui, sans-serif">${out.join('')}</svg>`;

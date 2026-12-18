@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <header class="bar">
@@ -43,13 +43,13 @@
       <div id="viewer" aria-label="3D molecule view"></div>
       <div id="studio" aria-label="3D molecule view, studio renderer" hidden></div>
       <div id="flat" class="flat" aria-live="polite" hidden></div>
+      <div id="status" class="status" role="status">Type a chemical name to start.</div>
       <div class="seg zoom" role="group" aria-label="Model zoom">
         <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
         <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
         <button type="button" id="resetBtn" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
       </div>
     </div>
-    <div id="status" class="status" role="status">Type a chemical name to start.</div>
     <div class="only3d">
     <form id="hlForm" class="hl" autocomplete="off">
       <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
@@ -60,13 +60,13 @@
     <div class="tools">
       <div class="seg" role="group" aria-label="Model style" data-radio>
         <button data-style="ballstick" class="on">Ball and stick</button>
+        <button data-style="glass">Glass</button>
         <button data-style="stick">Sticks</button>
         <button data-style="sphere">Space-filling</button>
         <button data-style="line">Wireframe</button>
-        <button data-style="glass">Glass</button>
       </div>
       <details class="more">
-        <summary>Display settings</summary>
+        <summary aria-label="Settings" title="Settings"><svg class="gear" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M10.3 2.5h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.7v1.9l2 1.7-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9-1.7-2.9 2-1.7v-1.9l-2-1.7 1.7-2.9 2.5.9 1.6-.9Z"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></summary>
         <div class="morebody">
           <div class="seg" role="group" aria-label="Display options">
             <button id="labelsBtn" aria-pressed="false">Labels</button>
@@ -116,11 +116,11 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.4.0/3Dmol-min.js"></script>
 <script src="cpk.js?v=15"></script>
-<script src="resolve.js?v=15"></script>
+<script src="resolve.js?v=16"></script>
 <script src="highlight.js?v=16"></script>
 <script src="isotopes.js?v=16"></script>
-<script src="struct2d.js?v=2"></script>
-<script src="app.js?v=19"></script>
+<script src="struct2d.js?v=3"></script>
+<script src="app.js?v=20"></script>
 <script src="atom-view.js?v=1"></script>
 <script src="ptable.js?v=16"></script>
 <script type="importmap">

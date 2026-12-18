@@ -120,5 +120,16 @@ for (const [smi, name] of [['[2H]O[2H]', 'oxidane'], ['[3H]O[3H]', 'oxidane'], [
   check(`parent name of ${smi}`, n === name, n);
 }
 
+// Semaglutide (Ozempic): no 3D record, CACTUS gives a flat file. It must show
+// as 2D, with bonds scaled to 1.5 Å, and not as "generated 3D".
+{
+  const st = await run('fetchStructure(56843331)');
+  const at = atomsFrom(st.sdf), d = [];
+  for (const a of at) a.bonds.forEach(b => { if (b > a.index) d.push(Math.hypot(a.x - at[b].x, a.y - at[b].y, a.z - at[b].z)); });
+  d.sort((x, y) => x - y);
+  check('semaglutide: flat layout is marked 2D', st.dim === '2D', `${st.dim} · ${st.src}`);
+  check('semaglutide: median bond 1.5 Å', Math.abs(d[d.length >> 1] - 1.5) < 0.02, d[d.length >> 1]?.toFixed(3));
+  check('semaglutide: original 2D record kept for the 2D views', !!st.sdf2d && st.sdf2d !== st.sdf);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -250,6 +250,39 @@ async function resolveInput(raw, onStep = () => {}) {
 
 // ---------- structure + facts ----------
 
+// V2000 atom block: coordinates of each atom line.
+function sdfAtomLines(sdf) {
+  const L = sdf.split(/\r?\n/), n = +L[3]?.slice(0, 3), m = +L[3]?.slice(3, 6);
+  return { L, n: n || 0, m: m || 0 };
+}
+// True when every z coordinate is 0: a 2D layout, also when the file says 3D.
+function sdfIsFlat(sdf) {
+  const { L, n } = sdfAtomLines(sdf);
+  if (!n) return false;
+  for (let i = 0; i < n; i++) if (Math.abs(+L[4 + i].slice(20, 30)) > 1e-3) return false;
+  return true;
+}
+// 2D layouts use bond length 1.0. Scale the coordinates so the median bond is
+// 1.5 Å, near a C–C single bond, so that the 3D view shows real sizes.
+function sdfScaleBonds(sdf, target = 1.5) {
+  const { L, n, m } = sdfAtomLines(sdf);
+  if (!n || !m) return sdf;
+  const P = [...Array(n)].map((_, i) => [+L[4 + i].slice(0, 10), +L[4 + i].slice(10, 20), +L[4 + i].slice(20, 30)]);
+  const d = [];
+  for (let k = 0; k < m; k++) {
+    const l = L[4 + n + k], a = P[+l.slice(0, 3) - 1], b = P[+l.slice(3, 6) - 1];
+    if (a && b) d.push(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+  }
+  d.sort((x, y) => x - y);
+  const med = d[d.length >> 1];
+  if (!med || Math.abs(med - target) < 0.05) return sdf;
+  const k = target / med, f = x => (x * k).toFixed(4).padStart(10);
+  for (let i = 0; i < n; i++) L[4 + i] = f(P[i][0]) + f(P[i][1]) + f(P[i][2]) + L[4 + i].slice(30);
+  return L.join('\n');
+}
+
+// Coordinates for the model. dim is '3D' only for real 3D coordinates. For a
+// 2D layout, sdf has bonds scaled to 1.5 Å and sdf2d is the original record.
 async function fetchStructure(cid, smilesFallback) {
   if (cid) {
     try { return { sdf: await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=3d`), dim: '3D', src: 'PubChem 3D conformer' }; } catch {}
@@ -258,15 +291,24 @@ async function fetchStructure(cid, smilesFallback) {
   if (!smi && cid) {
     try { smi = (await getJSON(`${PUG}/compound/cid/${cid}/property/SMILES/JSON`)).PropertyTable.Properties[0].SMILES; } catch {}
   }
+  let flat = null;
   if (smi) {
     try {
       const sdf = await getText(`${CACTUS}/${encodeURIComponent(smi)}/file?format=sdf&get3d=true`);
-      if (/V2000|V3000/.test(sdf)) return { sdf, dim: '3D', src: 'NCI CACTUS generated 3D' };
+      // CACTUS gives a 2D file (all z = 0) for large molecules such as semaglutide.
+      if (/V2000|V3000/.test(sdf)) {
+        if (!sdfIsFlat(sdf)) return { sdf, dim: '3D', src: 'NCI CACTUS generated 3D' };
+        flat = sdf;
+      }
     } catch {}
   }
   if (cid) {
-    return { sdf: await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=2d`), dim: '2D', src: 'PubChem 2D layout (no 3D model available)' };
+    try {
+      const sdf = await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=2d`);
+      return { sdf: sdfScaleBonds(sdf), sdf2d: sdf, dim: '2D', src: 'PubChem 2D layout (no 3D model available)' };
+    } catch (e) { if (!flat) throw e; }
   }
+  if (flat) return { sdf: sdfScaleBonds(flat), sdf2d: flat, dim: '2D', src: 'NCI CACTUS 2D layout (no 3D model available)' };
   throw new Error('No coordinates available for this structure.');
 }
 

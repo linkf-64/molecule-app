@@ -78,8 +78,26 @@ function spreadDir(A, B) {
   return v.norm(v.cross(d, t));
 }
 
+// Classic speed: all rods of one draw go into one shape (one mesh), not one
+// shape per rod. A large molecule had more than 1000 meshes before.
+let rodBatch = null;
 function rod(p, q, radius, color, dashed) {
-  viewer.addCylinder({ start: p, end: q, radius, color, fromCap: 1, toCap: 1, dashed: !!dashed, dashLength: 0.18, gapLength: 0.12 });
+  const c = { start: p, end: q, radius, color, fromCap: 1, toCap: 1, dashed: !!dashed, dashLength: 0.18, gapLength: 0.12 };
+  if (rodBatch) rodBatch.push(c); else viewer.addCylinder(c);
+}
+// Adds the cylinders and spheres as one shape. 3Dmol updates the bounds of a
+// shape after each part (quadratic time), so this skips that and does it once.
+function addBatch(cyls, spheres = [], spec = {}) {
+  if (!cyls.length && !spheres.length) return;
+  const GS = $3Dmol.GLShape, upd = GS?.updateBoundingFromPoints;
+  const shape = viewer.addShape(spec);
+  delete shape.color;   // else the shape colour paints over the colour of each part
+  if (upd) GS.updateBoundingFromPoints = () => {};
+  try {
+    for (const c of cyls) c.dashed ? shape.addDashedCylinder(c) : shape.addCylinder(c);
+    for (const sp of spheres) shape.addSphere(sp);
+  } finally { if (upd) GS.updateBoundingFromPoints = upd; }
+  if (upd) for (const g of shape.geo?.geometryGroups || []) upd(shape.boundingSphere, shape.components, g.vertexArray, g.vertices);
 }
 
 function drawBonds() {
@@ -141,18 +159,21 @@ function render() {
   };
   viewer.setStyle({}, styles[state.style]);
   if (!state.hydrogens) viewer.setStyle({ elem: 'H' }, {});
-  drawBonds();
+  rodBatch = [];
+  try { drawBonds(); addBatch(rodBatch); } finally { rodBatch = null; }
 
   // Halos round highlighted atoms.
   if (state.hl) {
     const base = state.style === 'sphere' ? 1.15 : state.style === 'line' ? 0.45 : 0.62;
+    const halos = [];
     for (const [i, col] of state.hl.atomColor) {
       const a = state.byIndex.get(i);
       if (!visible(a)) continue;
       const vdw = $3Dmol.elementVdwRadius?.(a.elem) ?? 1.6;
       const r = state.style === 'sphere' ? vdw * base : base * (a.elem === 'H' ? 0.75 : 1);
-      viewer.addSphere({ center: { x: a.x, y: a.y, z: a.z }, radius: r, color: col, opacity: 0.5 });
+      halos.push({ center: { x: a.x, y: a.y, z: a.z }, radius: r, color: col });
     }
+    addBatch([], halos, { opacity: 0.5 });
   }
 
   {
@@ -452,7 +473,7 @@ async function show(query, { cid: forcedCid } = {}) {
     viewer.render();
     state.facts = facts; state.extra = { ...res, query, src: struct.src };
     state.cid = cid || null; state.smiles = res.smiles || facts.SMILES || null;
-    state.sdf2d = struct.dim === '2D' ? struct.sdf : null;
+    state.sdf2d = struct.dim === '2D' ? (struct.sdf2d || struct.sdf) : null;
     renderFlat();
     state.parentName = undefined;
     if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
@@ -463,7 +484,7 @@ async function show(query, { cid: forcedCid } = {}) {
     } else state.parentName = null;
     renderFacts(state.facts, state.extra);
     renderIsotopes();
-    setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.' : '');
+    setStatus(struct.dim === '2D' ? 'No 3D model exists: flat 2D layout, bonds scaled to 1.5 Å.' : '');
     try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
 
     if (res.cids.length > 1) {
