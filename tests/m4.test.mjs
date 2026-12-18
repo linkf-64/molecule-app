@@ -12,7 +12,7 @@ const sdf = async (cid, t = '3d') => (await fetch(`${PUG}/compound/cid/${cid}/SD
 await run('loadIsotopeData()');
 
 // Resolver: the four cases that failed in Geeps' run, plus charged formulas.
-for (const [q, cid] of [['smiles:c1ccccc1', 241], ['smiles:CC(=O)O', 176], ['CID:311', 311], ['NH₄⁺', 223], ['H₂O', 962], ['D2O', 24602], ['CO₃²⁻', 769], ['SO₄²⁻', 1117],
+for (const [q, cid] of [['smiles:c1ccccc1', 241], ['smiles:CC(=O)O', 176], ['CID:311', 311], ['NH₄⁺', 223], ['H₂O', 962], ['D2O', 24602], ['SO₄²⁻', 1117],
   ['D₂O', 24602], ['heavy water', 24602], ['T2O', 104752], ['NH4+', 223], ['ammonium', 223], ['ammonia', 222], ['NaCl', 5234], ['sodium chloride', 5234], ['water', 962]]) {
   ctx.q = q;
   const r = await run('resolveInput(q)').catch(e => ({ cids: [], err: e.message }));
@@ -96,6 +96,27 @@ const els = JSON.parse(fs.readFileSync(path.join(root, 'data/elements.json'), 'u
 const g = s => els.find(e => e.symbol === s).group;
 check('elements: B 13, O 16, Ne 18, Al 13, Cl 17, Ar 18', [g('B'), g('O'), g('Ne'), g('Al'), g('Cl'), g('Ar')].join() === '13,16,18,13,17,18');
 check('elements: no two elements share a table cell', new Set(els.filter(e => e.group).map(e => e.group + '/' + e.period)).size === els.filter(e => e.group).length);
+
+// --- IUPAC names for isotopes, charged formulas (Link, 18 Dec 2026) ---
+for (const [q, cid] of [['CO₃²⁻', 19660], ['CO32-', 19660], ['CO3^2-', 19660], ['Fe3+', 29936], ['Fe³⁺', 29936], ['Fe2+', 27284], ['OH-', 961], ['NH4+', 223], ['PO₄³⁻', 1061]]) {
+  ctx.q = q;
+  const r = await run('resolveInput(q)').catch(e => ({ cids: [], err: e.message }));
+  check(`resolve ${q} → CID ${cid}`, r.cids[0] === cid, `got ${r.cids[0] ?? r.err}`);
+}
+const mk = (elems) => elems.map((e, i) => ({ index: i, elem: e }));
+ctx.w = mk(['O', 'H', 'H']);
+check('descriptor D₂O = (²H₂)', run('isotopeDescriptor(w, new Map([[1,2],[2,2]])).text') === '(²H₂)');
+check('formula D₂O = ²H₂O', run('isotopeFormula(w, new Map([[1,2],[2,2]]))') === '²H₂O');
+check('descriptor HDO is incomplete', run('isotopeDescriptor(w, new Map([[1,2]])).complete') === false);
+ctx.me = mk(['C', 'H', 'H', 'H', 'H']);
+check('descriptor ¹³CD₄ = (¹³C,²H₄)', run('isotopeDescriptor(me, new Map([[0,13],[1,2],[2,2],[3,2],[4,2]])).text') === '(¹³C,²H₄)');
+check('formula ¹³CD₄ = ¹³C²H₄', run('isotopeFormula(me, new Map([[0,13],[1,2],[2,2],[3,2],[4,2]]))') === '¹³C²H₄');
+check('formula NH₄⁺ charge', (ctx.nh = mk(['N','H','H','H','H']), run('isotopeFormula(nh, new Map(), 1)')) === 'H₄N⁺');
+for (const [smi, name] of [['[2H]O[2H]', 'oxidane'], ['[3H]O[3H]', 'oxidane'], ['[2H]C([2H])([2H])O[2H]', 'methanol'], ['[2H][2H]', 'molecular hydrogen']]) {
+  ctx.smi = smi;
+  const n = await run('fetchParentName(smi)').catch(e => 'ERR ' + e.message);
+  check(`parent name of ${smi}`, n === name, n);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

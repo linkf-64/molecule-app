@@ -11,6 +11,7 @@ const state = {
   iso: new Map(),       // atom index → chosen isotope mass number
   isoRecord: new Map(), // isotopes given in the record (for example D₂O); "Reset" goes back to these
   facts: null, extra: null, parts: 1,
+  parentName: undefined, // IUPAC name without isotope labels (undefined: loading, null: unknown)
   hl: null // { results, atomColor: Map(index→colour), bondColor: Map(key→colour) }
 };
 
@@ -188,8 +189,9 @@ function renderLegend() {
 function renderFacts(f, extra) {
   $('title').textContent = f.Title || extra.query;
   const rows = [
-    ['IUPAC name', f.IUPACName],
-    ['Formula', f.MolecularFormula?.replace(/(\d+)/g, '<sub>$1</sub>'), true],
+    ['IUPAC name', iupacName(f), true],
+    ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
+    ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : f.MolecularFormula?.replace(/(\d+)/g, '<sub>$1</sub>'), true],
     ['PubChem molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
     ['Molar mass with isotopes', isoMassText(), true],
@@ -205,6 +207,28 @@ function renderFacts(f, extra) {
   ];
   $('facts').innerHTML = rows.filter(r => r[1]).map(([k, val, html, cls]) =>
     `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${html ? val : esc(val)}</dd>`).join('');
+}
+
+// IUPAC name for the current isotopes. PubChem's name is right for ordinary
+// compounds and for its own "deuterio" names, but not for small isotope records
+// ("deuterated water" for D₂O, no name for T₂O) or for a picked isotope. Then
+// the name is the nuclide descriptor + the parent name: (²H₂)oxidane (IUPAC P-82).
+function isoMatchesRecord() {
+  return state.iso.size === state.isoRecord.size && [...state.iso].every(([i, A]) => state.isoRecord.get(i) === A);
+}
+const recordNameIsIsotopic = f => /deuterio|tritio|\(\d+H|\d+H\)|\(\d+[A-Z]/i.test(f.IUPACName || '');
+function pubchemNameShown(f) {
+  if (!state.iso.size) return !state.isoRecord.size && !!f.IUPACName;
+  return isoMatchesRecord() && recordNameIsIsotopic(f);
+}
+function iupacName(f) {
+  if (pubchemNameShown(f)) return esc(f.IUPACName);
+  const parent = state.isoRecord.size ? state.parentName : (state.parentName ?? f.IUPACName);
+  if (parent === undefined) return '<span class="tip">Making the isotope name…</span>';
+  if (!parent) return f.IUPACName ? esc(f.IUPACName) : '<span class="tip">Not available</span>';
+  const d = isotopeDescriptor(state.atoms, state.iso);
+  if (!d) return esc(parent);
+  return esc(d.text + parent) + (d.complete ? '' : ' <span class="tip">(positions of the labelled atoms not given)</span>');
 }
 
 function netCharge() { let c = 0; for (const v of state.charge.values()) c += v; return c; }
@@ -350,6 +374,13 @@ async function show(query, { cid: forcedCid } = {}) {
     viewer.zoom(1.0);
     viewer.render();
     state.facts = facts; state.extra = { ...res, query, src: struct.src };
+    state.parentName = undefined;
+    if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
+    else if (facts.SMILES) {
+      fetchParentName(facts.SMILES)
+        .then(n => { if (job === state.loading) { state.parentName = n; renderFacts(state.facts, state.extra); } })
+        .catch(() => { if (job === state.loading) { state.parentName = null; renderFacts(state.facts, state.extra); } });
+    } else state.parentName = null;
     renderFacts(state.facts, state.extra);
     renderIsotopes();
     setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.' : '');

@@ -10,7 +10,8 @@ A web app that makes a 3D model of a chemical from the name that you type.
 - Has a periodic table with all 118 elements (IUPAC 2021 layout).
 - Shows charges on atoms (N⁺ in ammonium). Shows salts such as sodium chloride as separate ions, 2.8 Å apart, with no covalent bond.
 - Has an isotope picker for each element. The app calculates the molar mass again and shows the isotope on the atom label (for example ²H). "Reset" goes back to the record (heavy water keeps ²H) or to natural composition.
-- Accepts Unicode formulas (`H₂O`, `NH₄⁺`, `CO₃²⁻`) and the prefixes `cid:`, `smiles:` and `inchi:`.
+- Shows the IUPAC name. For isotope records and for picked isotopes, the app makes the IUPAC isotope name from the parent name: `(²H₂)oxidane` for heavy water, `(²H₆)benzene` (IUPAC 2013, P-82). The formula shows the nuclides, for example `²H₂O`.
+- Accepts Unicode formulas (`H₂O`, `NH₄⁺`, `CO₃²⁻`), charged formulas (`CO3^2-`, `CO3 2-`, `Fe3+`) and the prefixes `cid:`, `smiles:` and `inchi:`. A charged formula is matched by formula and charge, so `CO₃²⁻` gives carbonate, not bicarbonate.
 
 ## Run the app
 

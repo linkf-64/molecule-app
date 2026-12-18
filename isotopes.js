@@ -182,3 +182,49 @@ function isotopeLabel(sym, A) {
   if (sym === 'H' && A === 3) return '³H (T)';
   return supNum(A) + sym;
 }
+
+// ---------- isotope names and formulas (IUPAC 2013, P-82) ----------
+
+const SUB_DIGITS = '₀₁₂₃₄₅₆₇₈₉';
+const subNum = n => String(n).replace(/\d/g, d => SUB_DIGITS[d]);
+
+// Nuclide descriptor for an isotopically substituted compound, for example
+// "(²H₂)" for D₂O or "(¹³C,²H₄)" for ¹³CD₄. Nuclides in alphabetical order of
+// symbol, then mass number. Locants are not needed when every atom of an
+// element carries the same nuclide (the isotope picker always does this).
+// Returns { text, complete }: complete is false when only some atoms of an
+// element are labelled, so locants would be necessary.
+function isotopeDescriptor(atoms, isoMap) {
+  if (!isoMap.size) return null;
+  const byElem = new Map();
+  for (const a of atoms) {
+    if (!byElem.has(a.elem)) byElem.set(a.elem, []);
+    byElem.get(a.elem).push(isoMap.get(a.index));
+  }
+  const parts = [];
+  let complete = true;
+  for (const [sym, list] of [...byElem].sort((x, y) => x[0].localeCompare(y[0]))) {
+    const counts = new Map();
+    for (const A of list) if (A != null) counts.set(A, (counts.get(A) || 0) + 1);
+    if (!counts.size) continue;
+    if (counts.size > 1 || list.some(A => A == null)) complete = false;
+    for (const [A, n] of [...counts].sort((x, y) => x[0] - y[0])) parts.push(supNum(A) + sym + (n > 1 ? subNum(n) : ''));
+  }
+  return parts.length ? { text: '(' + parts.join(',') + ')', complete } : null;
+}
+
+// Formula in Hill order with nuclides: "²H₂O", "¹³CH₄", with the net charge.
+function isotopeFormula(atoms, isoMap, netCharge = 0) {
+  const counts = new Map();
+  for (const a of atoms) {
+    const k = a.elem + '|' + (isoMap.get(a.index) ?? '');
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const hasC = atoms.some(a => a.elem === 'C');
+  const rank = e => hasC ? (e === 'C' ? 0 : e === 'H' ? 1 : 2) : 2;
+  const keys = [...counts.keys()].sort((x, y) => {
+    const [ex, ax] = x.split('|'), [ey, ay] = y.split('|');
+    return rank(ex) - rank(ey) || ex.localeCompare(ey) || (+ax || 0) - (+ay || 0);
+  });
+  return keys.map(k => { const [e, A] = k.split('|'); const n = counts.get(k); return (A ? supNum(A) : '') + e + (n > 1 ? subNum(n) : ''); }).join('') + chargeText(netCharge);
+}

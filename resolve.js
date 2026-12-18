@@ -109,16 +109,51 @@ async function cidsByInchi(inchi) {
   });
   return j.IdentifierList.CID;
 }
-async function cidsByFormula(f) {
+async function cidsByFormula(f, max = 12) {
   // fastformula can answer 202 "waiting"; retry briefly.
   for (let i = 0; i < 4; i++) {
-    const r = await fetch(`${PUG}/compound/fastformula/${encodeURIComponent(f)}/cids/JSON?MaxRecords=12`);
+    const r = await fetch(`${PUG}/compound/fastformula/${encodeURIComponent(f)}/cids/JSON?MaxRecords=${max}`);
     if (r.ok) { const j = await r.json(); if (j.IdentifierList) return j.IdentifierList.CID; }
     else if (r.status !== 202) throw new Error('HTTP ' + r.status);
     await sleep(800);
   }
   throw new Error('formula search timed out');
 }
+// Ions by formula and charge: "CO3" with −2 → carbonate (19660). PubChem's name
+// service reads "CO32-" as bicarbonate (769), so a charged formula goes here first.
+async function cidsByFormulaCharge(f, charge) {
+  const cids = await cidsByFormula(f, 30);
+  const j = await getJSON(`${PUG}/compound/cid/${cids.join(',')}/property/Charge/JSON`);
+  const hit = j.PropertyTable.Properties.filter(p => p.Charge === charge).map(p => p.CID);
+  if (!hit.length) throw new Error('no ion with this charge');
+  return hit;
+}
+
+// Charged formulas → [{ formula, charge }] candidates.
+// "CO₃²⁻", "CO3^2-", "CO3 2-", "CO3(2-)", "CO3-2", "NH4+" give one candidate.
+// "CO32-" is ambiguous (CO3 with 2− or CO32 with 1−): both, the 2− reading first.
+function chargedFormulaCandidates(raw) {
+  const out = [];
+  const add = (f, c) => { if (c && Math.abs(c) <= 4 && looksLikeFormula(f)) out.push({ formula: f, charge: c }); };
+  let t = String(raw).trim().replace(/[₀-₉]/g, c => SUB.indexOf(c));
+  const u = /^([A-Za-z0-9]+)([⁰¹²³⁴-⁹]*)([⁺⁻])$/.exec(t);
+  if (u) { add(u[1], (u[2] ? +u[2].replace(/./g, c => SUP.indexOf(c)) : 1) * (u[3] === '⁺' ? 1 : -1)); return out; }
+  t = t.replace(/[−–]/g, '-');
+  let m = /^([A-Za-z0-9]+?)\s*(?:\^|\s)\s*\(?(\d?)([+-])\)?$/.exec(t) || /^([A-Za-z0-9]+?)\((\d?)([+-])\)$/.exec(t);
+  if (m) { add(m[1], (+m[2] || 1) * (m[3] === '+' ? 1 : -1)); return out; }
+  m = /^([A-Za-z0-9]*[A-Za-z])(\d*)([+-])$/.exec(t);        // "NH4+", "CO32-", "OH-"
+  if (m) {
+    const [, head, digits, sign] = m, sg = sign === '+' ? 1 : -1;
+    // One element and one digit ("Fe3+", "Ca2+"): the digit is the charge.
+    if (digits.length >= 2 || (digits.length === 1 && (/\d$/.test(head) || /^[A-Z][a-z]?$/.test(head)))) add(head + digits.slice(0, -1), sg * +digits.slice(-1));
+    add(head + digits, sg);
+    return out;
+  }
+  m = /^([A-Za-z0-9]*[A-Za-z]\d*)([+-])(\d)$/.exec(t);      // "CO3-2"
+  if (m) add(m[1], (m[2] === '+' ? 1 : -1) * +m[3]);
+  return out;
+}
+
 async function smilesByOpsin(name) {
   const t = (await getText(`${OPSIN}/${encodeURIComponent(name)}.smi`)).trim();
   if (!t) throw new Error('OPSIN: no parse');
@@ -178,6 +213,7 @@ async function resolveInput(raw, onStep = () => {}) {
   if (RE_CAS.test(s)) { onStep('Looking up CAS number…'); return { cids: await cidsByName(s), how: 'CAS number' }; }
 
   const tries = [];
+  for (const c of chargedFormulaCandidates(raw)) tries.push(['formula and charge', () => cidsByFormulaCharge(c.formula, c.charge)]);
   if (looksLikeFormula(s)) tries.push(['formula', () => cidsByFormula(s)]);
   // SMILES first when it has SMILES punctuation, or is only upper-case atom
   // letters such as "CCO" (names are words; "CCO" as a name hits odd synonyms).
@@ -241,6 +277,19 @@ async function fetchFacts(cid) {
   try { synonyms = (await getJSON(`${PUG}/compound/cid/${cid}/synonyms/JSON`)).InformationList.Information[0].Synonym; } catch {}
   const cas = synonyms.find(x => RE_CAS.test(x));
   return { ...p, cas, synonyms: synonyms.filter(x => x !== cas && !/^[A-Z0-9]{8,}$/.test(x)).slice(0, 6) };
+}
+
+// IUPAC name of the compound without isotope labels ("[2H]O[2H]" → "oxidane").
+// Used to name isotopically substituted compounds. Cached per SMILES.
+const parentNameCache = new Map();
+async function fetchParentName(smiles) {
+  const plain = String(smiles).replace(/\[(\d+)([A-Z][a-z]?)([^\]]*)\]/g, (m, A, el, rest) => `[${el}${rest}]`);
+  if (parentNameCache.has(plain)) return parentNameCache.get(plain);
+  const cid = (await cidsBySmiles(plain))[0];
+  const p = (await getJSON(`${PUG}/compound/cid/${cid}/property/IUPACName/JSON`)).PropertyTable.Properties[0];
+  const name = p.IUPACName || null;
+  parentNameCache.set(plain, name);
+  return name;
 }
 
 async function fetchTitles(cids) {
