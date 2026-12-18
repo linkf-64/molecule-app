@@ -18,3 +18,13 @@ assert.equal(ctx.hydrogenDensity('2p',1,0),0);
 assert.equal(ctx.hydrogenDensity('2p',0,-2),ctx.hydrogenDensity('2p',0,2));
 assert(ctx.hydrogenDensity('1s',0,0)>ctx.hydrogenDensity('1s',1,0));
 console.log('118 configurations, shell limits, sample counts and density checks passed');
+for (const e of data) {
+  const levels = ctx.occupiedOrbitals(e,data);
+  assert.equal(levels.reduce((sum,[,count])=>sum+count,0),e.z,e.symbol);
+  for(const [orb] of levels) {
+    assert(ctx.orbitalShape(orb,0,0.5)>0,orb);
+    assert.equal(ctx.orbitalShape(orb,1,2),ctx.orbitalShape(orb,1,-2));
+  }
+}
+assert.equal(ctx.orbitalShape('2s',0,2),0);
+assert.equal(ctx.orbitalShape('3p',2,0),0);

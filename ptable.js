@@ -30,6 +30,9 @@ function cell(e, counts) {
 
 function renderGrid() {
   const counts = window.molApp?.counts() ?? {};
+  const present = elements.filter(e => counts[e.symbol]);
+  $('ptMolecule').innerHTML = present.length ? `<h3>Atoms in ${esc(window.molApp.title())}</h3>
+    <div class="atom-tools">${present.map(e => `<button type="button" data-atom="${e.symbol}" aria-pressed="${selected===e.symbol}">${e.name} × ${counts[e.symbol]}</button>`).join('')}</div>` : '';
   const f = $('ptFind').value.trim().toLowerCase();
   $('ptGrid').innerHTML = elements.map(e => cell(e, counts)).join('') +
     `<span class="fmark" style="grid-column:3;grid-row:9">57–70</span><span class="fmark" style="grid-column:3;grid-row:10">89–102</span>`;
@@ -90,21 +93,40 @@ function openCloud() {
 }
 $('openCloud').onclick = openCloud;
 
-// Isotopes with a half-life of 1 s or more, or a natural abundance (M4).
+// Include all available isotope records.
 function isotopeTable(sym) {
   if (typeof ISOTOPES === 'undefined' || !ISOTOPES) return '<h4>Isotopes</h4><p class="tip">Isotope data is loading…</p>';
-  const list = isotopeChoices(sym);
-  const notes = [];
-  if (!hasStableIsotope(sym)) notes.push('No stable isotope.');
-  if (!hasNaturalAbundance(sym)) notes.push('No natural abundance is listed.');
-  const note = notes.length ? `<p class="tip">${notes.join(' ')}</p>` : '';
-  if (!list.length) return `<h4>Isotopes</h4>${note}<p class="tip">No isotope lives 1 s or more.</p>`;
-  return `<h4>Isotopes</h4>${note}<table class="isotab"><thead><tr><th>Isotope</th><th>Mass (u)</th><th>Abundance</th><th>Half-life</th></tr></thead><tbody>` +
-    list.map(i => `<tr><td>${esc(isotopeLabel(sym, i.massNumber))}</td><td>${i.mass.toFixed(6)}</td><td>${abundanceText(i)}</td><td>${esc(halfLifeText(i))}</td></tr>`).join('') +
-    '</tbody></table>';
+  const list = ISOTOPES[sym] || [];
+  if (!list.length) return '<p>No isotope data available.</p>';
+  const preferred = list.reduce((a,b) => (b.abundance || 0) > (a.abundance || 0) ? b : a,
+    list.find(i => i.massNumber === elements.find(e => e.symbol === sym)?.massNumber) || list[0]);
+  const options = list.map(i => `<option value="${i.massNumber}" ${i===preferred?'selected':''}>${esc(isotopeLabel(sym,i.massNumber))} · ${esc(halfLifeText(i) || 'Unknown')}</option>`).join('');
+  return `<h4>Isotopes</h4>
+    <select id="ptIsotope" aria-label="Isotope of ${sym}" style="width:100%;min-height:42px;border-radius:8px;padding:6px">${options}</select>
+    <dl id="ptIsotopeFacts" aria-live="polite">${isotopeFacts(preferred)}</dl>
+    ${hasStableIsotope(sym)?'':'<p class="tip">No stable isotope.</p>'}
+    ${hasNaturalAbundance(sym)?'':'<p class="tip">No natural abundance is listed.</p>'}`;
 }
+function isotopeFacts(i) {
+  return `<dt>Mass</dt><dd>${i.mass.toFixed(6)} u</dd><dt>Abundance</dt><dd>${abundanceText(i)}</dd><dt>Half-life</dt><dd>${esc(halfLifeText(i) || 'Unknown')}</dd>`;
+}
+$('ptCard').addEventListener('change', e => {
+  if (e.target.id === 'ptIsotope') $('ptIsotopeFacts').innerHTML = isotopeFacts(findIsotope(selected,Number(e.target.value)));
+});
 loadIsotopeData().then(() => { if (!$('tableView').hidden) renderCard(); }).catch(() => {});
 
+// Provide a local element card when no structure record exists.
+window.openElementCard = query => {
+  const q = query.trim().toLowerCase();
+  const e = elements.find(x=>x.name.toLowerCase()===q || x.symbol===query.trim());
+  if (!e) return false;
+  $('ptFind').value = e.name;
+  catFilter = null;
+  setView('table');
+  select(e.symbol);
+  $('ptCard').scrollIntoView({block:'start'});
+  return true;
+};
 function select(sym) { selected = sym; renderGrid(); renderCard(); }
 
 // ---------- views ----------
@@ -118,8 +140,18 @@ function setView(v) {
 }
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 
+$('ptMolecule').addEventListener('click', e => {
+  if (e.target.dataset.atom) window.openElementCard(e.target.dataset.atom);
+});
 $('ptGrid').addEventListener('click', e => { const b = e.target.closest('.el'); if (b) { select(b.dataset.sym); if (matchMedia('(max-width:1100px)').matches) $('ptCard').scrollIntoView({block:'start'}); } });
 $('ptKey').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; catFilter = catFilter === b.dataset.cat ? null : b.dataset.cat; renderGrid(); });
+$('ptFind').addEventListener('keydown', e => {
+  if(e.key==='Enter' && selected) {
+    const q = $('ptFind').value.trim().toLowerCase();
+    const el = elements.find(x=>x.symbol===selected);
+    if ([el.name.toLowerCase(),el.symbol.toLowerCase(),String(el.z)].includes(q)) $('ptCard').scrollIntoView({block:'start'});
+  }
+});
 $('ptFind').addEventListener('input', () => {
   renderGrid();
   const f = $('ptFind').value.trim().toLowerCase();

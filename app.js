@@ -140,6 +140,11 @@ function render() {
     glass: { sphere: { scale: ROD_SIZE.glass.atomScale, opacity: 0.35, colorfunc: cf } }
   };
   viewer.setStyle({}, styles[state.style]);
+  // Isolated atoms have no lines in Classic wireframe.
+  if (state.style === "line") {
+    const lone = state.atoms.filter(a => !a.bonds?.length).map(a => a.index);
+    if (lone.length) viewer.setStyle({ index: lone }, { sphere: { scale: 0.18, colorfunc: cf } });
+  }
   if (!state.hydrogens) viewer.setStyle({ elem: 'H' }, {});
   drawBonds();
 
@@ -475,6 +480,7 @@ async function show(query, { cid: forcedCid } = {}) {
     } else renderAlts([], '');
   } catch (e) {
     if (job !== state.loading) return;
+    if (!forcedCid && window.openElementCard?.(query)) { setStatus('No 3D record. See the periodic table.'); return; }
     setStatus(e.message || 'Something went wrong.', true);
     renderAlts((e.suggestions || []).map(s => ({ q: s, text: s })), 'Did you mean');
   } finally {
