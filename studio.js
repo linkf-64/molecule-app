@@ -356,6 +356,9 @@ function resize() {
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  // The layout can change after the first draw (web fonts, panel content):
+  // fit again until the user moves the view.
+  if (fitted && !userMoved) fit(lastRadius, { keepDirection: true });
   dirty = true;
 }
 const ro = new ResizeObserver(resize);
@@ -391,6 +394,15 @@ renderer.domElement.addEventListener('pointerleave', () => { tip.hidden = true; 
 window.Studio = {
   draw,
   fit: () => fit(),
+  zoom(factor) {
+    // Dolly relative to the current target so a pan stays in place.
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = THREE.MathUtils.clamp(offset.length() / factor, camera.near * 5, camera.far / 2);
+    camera.position.copy(controls.target).add(offset.setLength(distance));
+    userMoved = true;
+    controls.update();
+    dirty = true;
+  },
   spin: on => { controls.autoRotate = !!on; dirty = true; },
   show: on => { host.hidden = !on; if (on) { resize(); dirty = true; } },
   resize,
