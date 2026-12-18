@@ -1,0 +1,144 @@
+// Bond analysis and the highlight query language.
+//
+// Query examples (comma-separated terms, each gets its own colour):
+//   hydrogen | H | hydorgen | oxygen, nitrogen
+//   single | double bonds | triple | aromatic
+//   C=O | O-H | C-H | C#N | C~O (any order) | C:C (aromatic)
+
+const HIGHLIGHT_COLORS = ['#ff5c8a', '#ffd166', '#5ce1e6', '#9cff6b', '#c792ff'];
+const BOND_NAMES = { 1: 'single', 2: 'double', 3: 'triple', 4: 'aromatic' };
+const BOND_SYMBOL = { '-': 1, '=': 2, '#': 3, ':': 4, '~': 0 };
+const NAME_ALIASES = { sulphur: 'S', aluminum: 'Al', cesium: 'Cs' };
+
+// ---------- bonds and rings ----------
+
+// Returns [{a, b, order}] with order 1, 2, 3 or 4 (aromatic).
+function analyseBonds(atoms) {
+  const byIndex = new Map(atoms.map(a => [a.index, a]));
+  const bonds = [];
+  for (const a of atoms) a.bonds.forEach((b, k) => {
+    if (a.index < b && byIndex.has(b)) {
+      let o = a.bondOrder?.[k] ?? 1;
+      if (o === 1.5 || o === 4) o = 4;
+      bonds.push({ a: a.index, b, order: o });
+    }
+  });
+  markAromatic(atoms, bonds);
+  return bonds;
+}
+
+// Small rings (size 3–8) by breadth-first search from each bond.
+function findRings(atoms, bonds) {
+  const adj = new Map(atoms.map(a => [a.index, []]));
+  for (const bd of bonds) { adj.get(bd.a).push(bd.b); adj.get(bd.b).push(bd.a); }
+  const seen = new Set(), rings = [];
+  for (const bd of bonds) {
+    // Shortest path from a to b that avoids the direct bond closes the smallest ring through it.
+    const prev = new Map([[bd.a, null]]), q = [bd.a];
+    while (q.length) {
+      const x = q.shift();
+      if (x === bd.b) break;
+      for (const y of adj.get(x)) {
+        if (prev.has(y) || (x === bd.a && y === bd.b)) continue;
+        prev.set(y, x); q.push(y);
+      }
+    }
+    if (!prev.has(bd.b)) continue;
+    const ring = [];
+    for (let x = bd.b; x != null; x = prev.get(x)) ring.push(x);
+    if (ring.length < 3 || ring.length > 8) continue;
+    const key = [...ring].sort((m, n) => m - n).join(',');
+    if (!seen.has(key)) { seen.add(key); rings.push(ring); }
+  }
+  return rings;
+}
+
+// Kekulé structures (alternating 1/2 bonds) from PubChem → aromatic (4).
+// A 5- or 6-membered ring is aromatic when every ring atom is sp2 in the ring
+// system (has a double bond to a ring atom) – or, in a 5-ring, exactly one
+// atom is N, O or S without one (pyrrole, furan, thiophene) – and the ring
+// holds 6 pi electrons.
+function markAromatic(atoms, bonds) {
+  const rings = findRings(atoms, bonds).filter(r => r.length === 5 || r.length === 6);
+  if (!rings.length) return;
+  const elem = new Map(atoms.map(a => [a.index, a.elem]));
+  const key = (x, y) => x < y ? x + '-' + y : y + '-' + x;
+  const bmap = new Map(bonds.map(bd => [key(bd.a, bd.b), bd]));
+  const ringAtoms = new Set(rings.flat());
+  // Atoms with a double bond to another ring atom (endocyclic within the ring system).
+  const sp2 = new Set();
+  for (const bd of bonds) if ((bd.order === 2 || bd.order === 4) && ringAtoms.has(bd.a) && ringAtoms.has(bd.b)) { sp2.add(bd.a); sp2.add(bd.b); }
+
+  for (const r of rings) {
+    const lonePair = r.filter(x => !sp2.has(x));
+    let ok;
+    if (r.length === 6) ok = lonePair.length === 0;
+    else ok = lonePair.length === 1 && ['N', 'O', 'S'].includes(elem.get(lonePair[0]));
+    if (!ok) continue;
+    // Skip rings whose sp2 atoms owe their double bond to an exocyclic C=O etc. (checked above: only ring-ring doubles count).
+    for (let i = 0; i < r.length; i++) {
+      const bd = bmap.get(key(r[i], r[(i + 1) % r.length]));
+      if (bd) bd.order = 4;
+    }
+  }
+}
+
+// ---------- query parsing ----------
+
+function elementFromWord(w) {
+  const t = w.trim();
+  if (!t) return null;
+  if (ELEMENT_NAMES[t]) return t;                                    // exact symbol, e.g. "Co"
+  const cap = t[0].toUpperCase() + t.slice(1).toLowerCase();
+  if (t.length <= 2 && ELEMENT_NAMES[cap]) return cap;               // "h", "cl"
+  const low = t.toLowerCase().replace(/s$/, '').replace(/ atom$/, '');
+  if (NAME_ALIASES[low]) return NAME_ALIASES[low];
+  for (const [sym, name] of Object.entries(ELEMENT_NAMES)) if (name.toLowerCase() === low) return sym;
+  // Typos: nearest element name within 2 edits.
+  let best = null, bestD = 3;
+  for (const [sym, name] of Object.entries(ELEMENT_NAMES)) {
+    const d = editDistance(low, name.toLowerCase());
+    if (d < bestD) { bestD = d; best = sym; }
+  }
+  return low.length >= 4 ? best : null;
+}
+
+// One term → { kind:'element', elem } | { kind:'bond', order, e1?, e2? } | null
+function parseTerm(raw) {
+  const t = raw.trim().replace(/\s+/g, ' ');
+  if (!t) return null;
+  const low = t.toLowerCase().replace(/\bbonds?\b/, '').trim();
+  for (const [o, n] of Object.entries(BOND_NAMES)) if (low === n) return { kind: 'bond', order: +o, label: `${n} bonds` };
+  if (low === 'all' || low === '') return { kind: 'bond', order: 0, label: 'all bonds' };
+  const m = /^([A-Za-z]{1,2})\s*([-=#:~])\s*([A-Za-z]{1,2})$/.exec(t);
+  if (m) {
+    const e1 = elementFromWord(m[1]), e2 = elementFromWord(m[3]);
+    if (e1 && e2) return { kind: 'bond', order: BOND_SYMBOL[m[2]], e1, e2, label: `${e1}${m[2]}${e2} bonds` };
+  }
+  const e = elementFromWord(t);
+  if (e) return { kind: 'element', elem: e, label: ELEMENT_NAMES[e].toLowerCase() };
+  return null;
+}
+
+// Applies terms to the molecule. Returns per-term results:
+// [{ term, label, color, atoms:Set, bonds:[bond] , unknown? }]
+function evaluateQuery(query, atoms, bonds) {
+  const terms = query.split(/[,;]|\band\b/).map(s => s.trim()).filter(Boolean);
+  const byIndex = new Map(atoms.map(a => [a.index, a]));
+  return terms.map((term, i) => {
+    const p = parseTerm(term);
+    const color = HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length];
+    if (!p) return { term, unknown: true, color, atoms: new Set(), bonds: [] };
+    if (p.kind === 'element') {
+      return { term, label: p.label, color, elem: p.elem, atoms: new Set(atoms.filter(a => a.elem === p.elem).map(a => a.index)), bonds: [] };
+    }
+    const hits = bonds.filter(bd => {
+      if (p.order && bd.order !== p.order) return false;
+      if (!p.e1) return true;
+      const x = byIndex.get(bd.a).elem, y = byIndex.get(bd.b).elem;
+      return (x === p.e1 && y === p.e2) || (x === p.e2 && y === p.e1);
+    });
+    const set = new Set(); hits.forEach(bd => { set.add(bd.a); set.add(bd.b); });
+    return { term, label: p.label, color, atoms: set, bonds: hits, isBond: true };
+  });
+}

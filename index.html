@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molecule viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=12">
+</head>
+<body>
+<header class="bar">
+  <h1>Molecule viewer</h1>
+  <nav class="views" aria-label="Views">
+    <button data-view="molecule" class="on">Molecule</button>
+    <button data-view="table">Periodic table</button>
+  </nav>
+  <form id="searchForm" autocomplete="off">
+    <input id="q" type="search" placeholder="Name, IUPAC name, formula, SMILES or CAS — e.g. citric acid" aria-label="Chemical to show" list="suggestList">
+    <datalist id="suggestList"></datalist>
+    <button type="submit" id="go">Show</button>
+  </form>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="view3d">
+      <div id="viewer" aria-label="3D molecule view"></div>
+      <div id="studio" aria-label="3D molecule view, studio renderer" hidden></div>
+    </div>
+    <div id="status" class="status" role="status">Type a chemical name to start.</div>
+    <form id="hlForm" class="hl" autocomplete="off">
+      <input id="hl" type="search" placeholder="Highlight: hydrogen, double bonds, C=O, O-H…" aria-label="Highlight atoms or bonds">
+      <button type="submit">Highlight</button>
+      <button type="button" id="hlClear">Clear</button>
+    </form>
+    <div id="hlResult" class="hlresult" aria-live="polite"></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Model style">
+        <button data-style="ballstick" class="on">Ball and stick</button>
+        <button data-style="stick">Sticks</button>
+        <button data-style="sphere">Space-filling</button>
+        <button data-style="line">Wireframe</button>
+        <button data-style="glass">Glass</button>
+      </div>
+      <div class="seg" role="group" aria-label="View">
+        <button id="labelsBtn" aria-pressed="false">Labels</button>
+        <button id="hydrogensBtn" aria-pressed="true" class="on">Hydrogens</button>
+        <button id="spinBtn" aria-pressed="false">Spin</button>
+        <button id="resetBtn">Reset view</button>
+      </div>
+      <div class="seg" role="group" aria-label="Renderer">
+        <button data-renderer="studio" class="on">Studio</button>
+        <button data-renderer="classic">Classic</button>
+      </div>
+    </div>
+    <p class="hint">Drag to rotate · scroll or pinch to zoom · right-drag or two-finger drag to move · double-click an atom to centre it</p>
+  </section>
+
+  <aside class="info" id="info">
+    <h2 id="title">No molecule loaded</h2>
+    <dl id="facts"></dl>
+    <h3>Atoms</h3>
+    <div id="legend" class="legend"></div>
+    <h3>Bonds</h3>
+    <div id="bondLegend" class="legend"></div>
+    <p class="tip">Click an atom or bond type to highlight it.</p>
+    <div id="alts" class="alts"></div>
+    <p class="src">Data: PubChem (NIH). Name parsing fallback: OPSIN (EBI) and NCI CACTUS.</p>
+  </aside>
+</main>
+
+<section id="tableView" class="ptview" hidden>
+  <div class="pthead">
+    <h2>Periodic table</h2>
+    <input id="ptFind" type="search" placeholder="Find: name, symbol or number" aria-label="Find an element">
+  </div>
+  <div id="ptKey" class="ptkey"></div>
+  <div class="ptbody">
+    <div class="scroll"><div id="ptGrid" class="ptgrid"></div></div>
+    <aside id="ptCard" class="ptcard"></aside>
+  </div>
+  <p class="src">118 elements. Standard atomic weights: IUPAC abridged values; [n] is the mass number of the longest-lived isotope. Layout: group 3 = Sc, Y, Lu, Lr (IUPAC 2021 recommendation). Electronegativity: Pauling scale. Elements 104–118: properties are predicted. An outline marks the elements in the current molecule.</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.4.0/3Dmol-min.js"></script>
+<script src="cpk.js?v=12"></script>
+<script src="resolve.js?v=12"></script>
+<script src="highlight.js?v=12"></script>
+<script src="app.js?v=12"></script>
+<script src="ptable.js?v=12"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="studio.js?v=12"></script>
+</body>
+</html>

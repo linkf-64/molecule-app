@@ -1,0 +1,117 @@
+// Periodic table view: grid of all 118 elements, a detail card, and links
+// back to the molecule (outline on elements in it, "highlight in molecule").
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const CATS = [
+  ['alkali metal', '#ff9a8b'], ['alkaline earth metal', '#ffcf8a'], ['transition metal', '#ffe38f'],
+  ['post-transition metal', '#c8e6a0'], ['metalloid', '#8fd9cc'], ['reactive nonmetal', '#9cccff'],
+  ['halogen', '#b9a6ff'], ['noble gas', '#f6a3d0'], ['lanthanide', '#d6c0b3'], ['actinide', '#e0a8e8']
+];
+const catColor = Object.fromEntries(CATS);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+let elements = [], selected = null, catFilter = null;
+
+function weightText(e) { return e.weight != null ? String(e.weight) : `[${e.massNumber}]`; }
+
+function cell(e, counts) {
+  // Grid row: periods 1–7 → rows 1–7; f-block rows → 9 and 10 (row 8 is a gap).
+  const col = e.group ?? (e.z - (e.period === 6 ? 57 : 89) + 4);
+  const row = e.group ? e.period : e.period + 3;
+  const n = counts[e.symbol];
+  const cls = ['el', e.predicted ? 'pred' : '', n ? 'inmol' : '', selected === e.symbol ? 'sel' : ''].join(' ');
+  return `<button class="${cls}" data-sym="${e.symbol}" style="grid-column:${col};grid-row:${row};--c:${catColor[e.category]}"
+    aria-label="${esc(e.name)}, ${e.z}">
+    <span class="z">${e.z}</span>${n ? `<span class="n">${n}</span>` : ''}
+    <b>${e.symbol}</b><span class="nm">${esc(e.name)}</span><span class="wt">${weightText(e)}</span></button>`;
+}
+
+function renderGrid() {
+  const counts = window.molApp?.counts() ?? {};
+  const f = $('ptFind').value.trim().toLowerCase();
+  $('ptGrid').innerHTML = elements.map(e => cell(e, counts)).join('') +
+    `<span class="fmark" style="grid-column:3;grid-row:9">57–70</span><span class="fmark" style="grid-column:3;grid-row:10">89–102</span>`;
+  // Dim the elements that do not match the search or the category filter.
+  if (f || catFilter) {
+    for (const b of $('ptGrid').querySelectorAll('.el')) {
+      const e = elements.find(x => x.symbol === b.dataset.sym);
+      const hit = (!f || e.name.toLowerCase().includes(f) || e.symbol.toLowerCase() === f || String(e.z) === f) && (!catFilter || e.category === catFilter);
+      b.classList.toggle('dim', !hit);
+    }
+  }
+  $('ptKey').innerHTML = CATS.map(([c, col]) =>
+    `<button class="key${catFilter === c ? ' on' : ''}" data-cat="${c}"><i style="background:${col}"></i>${cap(c)}</button>`).join('');
+}
+
+function renderCard() {
+  const e = elements.find(x => x.symbol === selected);
+  if (!e) {
+    const t = window.molApp?.title();
+    $('ptCard').innerHTML = `<p class="tip">Select an element to see its data.${t ? ` Outlined elements are in ${esc(t)}.` : ''}</p>`;
+    return;
+  }
+  const n = (window.molApp?.counts() ?? {})[e.symbol] || 0;
+  const cpk = cpkColor(e.symbol);
+  const rows = [
+    ['Atomic number', e.z],
+    ['Atomic weight', e.weight != null ? `${e.weight} u` : `[${e.massNumber}] (most stable isotope)`],
+    ['Category', cap(e.category)],
+    ['Group / period', `${e.group ?? '—'} / ${e.period}`],
+    ['Block', e.block + '-block'],
+    ['Electron config.', e.config.replace(/([spdf])(\d+)/g, '$1<sup>$2</sup>')],
+    ['Electronegativity', e.electronegativity ?? '—'],
+    ['State at 20 °C', cap(e.state)],
+    ['CPK colour', `<span class="dot sm" style="background:${cpk}"></span>${cpk}`]
+  ];
+  $('ptCard').innerHTML = `
+    <div class="big" style="--c:${catColor[e.category]}"><span>${e.z}</span><b>${e.symbol}</b></div>
+    <h3>${esc(e.name)}${e.predicted ? ' <small>(predicted properties)</small>' : ''}</h3>
+    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <div class="cardbtns">
+      ${n ? `<button data-act="hl">Highlight ${n} ${n === 1 ? 'atom' : 'atoms'} in ${esc(window.molApp.title())}</button>` : ''}
+      <button data-act="load">Show ${esc(e.name.toLowerCase())} as a substance</button>
+    </div>`;
+}
+
+function select(sym) { selected = sym; renderGrid(); renderCard(); }
+
+// ---------- views ----------
+
+function setView(v) {
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelector('.layout').hidden = v !== 'molecule';
+  $('tableView').hidden = v !== 'table';
+  if (v === 'table') { renderGrid(); renderCard(); }
+  else window.molApp?.resize();
+}
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
+$('ptGrid').addEventListener('click', e => { const b = e.target.closest('.el'); if (b) select(b.dataset.sym); });
+$('ptKey').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; catFilter = catFilter === b.dataset.cat ? null : b.dataset.cat; renderGrid(); });
+$('ptFind').addEventListener('input', () => {
+  renderGrid();
+  const f = $('ptFind').value.trim().toLowerCase();
+  const exact = f && elements.find(x => x.symbol.toLowerCase() === f || x.name.toLowerCase() === f || String(x.z) === f);
+  if (exact) select(exact.symbol);
+});
+$('ptCard').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const el = elements.find(x => x.symbol === selected);
+  setView('molecule');
+  if (b.dataset.act === 'hl') window.molApp.highlight(el.name);
+  else window.molApp.load(el.name.toLowerCase());
+});
+
+// Keyboard: arrow keys move the selection through the table.
+$('ptGrid').addEventListener('keydown', e => {
+  const map = { ArrowLeft: -1, ArrowRight: 1 };
+  if (!(e.key in map) || !selected) return;
+  const i = elements.findIndex(x => x.symbol === selected) + map[e.key];
+  if (elements[i]) { select(elements[i].symbol); $('ptGrid').querySelector(`[data-sym="${elements[i].symbol}"]`)?.focus(); e.preventDefault(); }
+});
+
+fetch('data/elements.json').then(r => r.json()).then(d => { elements = d; if (!$('tableView').hidden) { renderGrid(); renderCard(); } })
+  .catch(() => { $('ptGrid').textContent = 'Could not load data/elements.json.'; });
+}

@@ -1,0 +1,378 @@
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: '#0a2540', antialias: true });
+const state = {
+  style: 'ballstick', labels: false, hydrogens: true, spin: false, loading: 0,
+  renderer: 'studio', molKey: '', // renderer: 'classic' (3Dmol.js) or 'studio' (Three.js, studio.js)
+  model: null, atoms: [], bonds: [], byIndex: new Map(),
+  hl: null // { results, atomColor: Map(index→colour), bondColor: Map(key→colour) }
+};
+
+const ROD = '#9aa0a6';       // model-kit grey
+const DIM_ATOM = '#34506f';  // non-highlighted atoms while a highlight is on
+const DIM_ROD = '#2c4566';
+const bkey = bd => bd.a + '-' + bd.b;
+
+// Rod sizes per style: single radius, multi-bond rod radius, spacing between rods.
+const ROD_SIZE = {
+  ballstick: { r1: 0.12, rn: 0.075, gap: 0.24, atomScale: 0.24 },
+  stick: { r1: 0.18, rn: 0.09, gap: 0.22, atomScale: 0.18 },
+  glass: { r1: 0.045, rn: 0.035, gap: 0.13, atomScale: 0.3 }
+};
+const GLASS_LINE = '#d6ecff';
+const showLabels = () => state.labels || state.style === 'glass';   // Glass always shows symbols
+
+function setStatus(msg, err = false) {
+  $('status').textContent = msg;
+  $('status').classList.toggle('err', err);
+}
+
+const visible = a => state.hydrogens || a.elem !== 'H';
+
+function atomColor(a) {
+  if (!state.hl) return cpkColor(a.elem);
+  return state.hl.atomColor.has(a.index) ? cpkColor(a.elem) : DIM_ATOM;
+}
+
+// ---------- bond rods ----------
+
+const v = {
+  sub: (p, q) => ({ x: p.x - q.x, y: p.y - q.y, z: p.z - q.z }),
+  add: (p, q) => ({ x: p.x + q.x, y: p.y + q.y, z: p.z + q.z }),
+  mul: (p, k) => ({ x: p.x * k, y: p.y * k, z: p.z * k }),
+  dot: (p, q) => p.x * q.x + p.y * q.y + p.z * q.z,
+  cross: (p, q) => ({ x: p.y * q.z - p.z * q.y, y: p.z * q.x - p.x * q.z, z: p.x * q.y - p.y * q.x }),
+  norm: p => { const l = Math.hypot(p.x, p.y, p.z) || 1; return { x: p.x / l, y: p.y / l, z: p.z / l }; }
+};
+
+// Direction in which to spread the rods of a double/triple bond: in the plane
+// of a neighbouring atom, so double bonds lie flat in the molecule like a kit.
+function spreadDir(A, B) {
+  const d = v.norm(v.sub(B, A));
+  const nb = [...A.bonds.filter(i => i !== B.index).map(i => [A, i]), ...B.bonds.filter(i => i !== A.index).map(i => [B, i])];
+  for (const [from, i] of nb) {
+    const n = state.byIndex.get(i); if (!n) continue;
+    const w = v.sub(v.sub(n, from), v.mul(d, v.dot(v.sub(n, from), d)));
+    if (Math.hypot(w.x, w.y, w.z) > 0.1) return v.norm(w);
+  }
+  const t = Math.abs(d.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+  return v.norm(v.cross(d, t));
+}
+
+function rod(p, q, radius, color, dashed) {
+  viewer.addCylinder({ start: p, end: q, radius, color, fromCap: 1, toCap: 1, dashed: !!dashed, dashLength: 0.18, gapLength: 0.12 });
+}
+
+function drawBonds() {
+  const sz = ROD_SIZE[state.style];
+  if (!sz) return;
+  for (const bd of state.bonds) {
+    const A = state.byIndex.get(bd.a), B = state.byIndex.get(bd.b);
+    if (!visible(A) || !visible(B)) continue;
+    const hlc = state.hl?.bondColor.get(bkey(bd));
+    const dim = state.hl && !hlc && !(state.hl.atomColor.has(A.index) || state.hl.atomColor.has(B.index));
+    // Stick style: halves in the atom colours. Ball-and-stick: grey rods.
+    const plain = state.style === 'glass' ? GLASS_LINE : ROD;
+    const colA = hlc || (dim ? DIM_ROD : state.style === 'stick' ? atomColor(A) : plain);
+    const colB = hlc || (dim ? DIM_ROD : state.style === 'stick' ? atomColor(B) : plain);
+    const mid = v.mul(v.add(A, B), 0.5);
+    const n = bd.order === 4 ? 2 : bd.order;
+    if (n <= 1) { rod(A, mid, sz.r1, colA); rod(mid, B, sz.r1, colB); continue; }
+    const s = spreadDir(A, B);
+    const offsets = n === 2 ? [-0.5, 0.5] : [-1, 0, 1];
+    offsets.forEach((k, i) => {
+      const o = v.mul(s, k * sz.gap);
+      const dashed = bd.order === 4 && i === 1;   // aromatic: one solid + one dashed rod
+      rod(v.add(A, o), v.add(mid, o), sz.rn, colA, dashed);
+      rod(v.add(mid, o), v.add(B, o), sz.rn, colB, dashed);
+    });
+  }
+}
+
+// ---------- render ----------
+
+function describeAtom(atom) {
+  const nb = state.bonds.filter(bd => bd.a === atom.index || bd.b === atom.index)
+    .map(bd => { const o = state.byIndex.get(bd.a === atom.index ? bd.b : bd.a); return o.elem + ({ 1: '-', 2: '=', 3: '≡', 4: ':' }[bd.order] || '-'); });
+  return `${ELEMENT_NAMES[atom.elem] || atom.elem} · bonds ${nb.join(' ') || 'none'}`;
+}
+
+const useStudio = () => state.renderer === 'studio' && window.Studio;
+
+function render() {
+  if (!state.model) return;
+  if (useStudio()) {
+    Studio.draw({
+      key: state.molKey, atoms: state.atoms, bonds: state.bonds, byIndex: state.byIndex,
+      style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl,
+      colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: GLASS_LINE, dimAtom: DIM_ATOM, dimRod: DIM_ROD,
+      spreadDir, describe: describeAtom
+    });
+    return;
+  }
+  viewer.removeAllShapes();
+  viewer.removeAllLabels();
+  const cf = atomColor;
+  const styles = {
+    ballstick: { sphere: { scale: ROD_SIZE.ballstick.atomScale, colorfunc: cf } },
+    stick: { sphere: { scale: ROD_SIZE.stick.atomScale, colorfunc: cf } },
+    sphere: { sphere: { scale: 1.0, colorfunc: cf } },
+    line: { line: { linewidth: 2, colorfunc: cf } },
+    glass: { sphere: { scale: ROD_SIZE.glass.atomScale, opacity: 0.35, colorfunc: cf } }
+  };
+  viewer.setStyle({}, styles[state.style]);
+  if (!state.hydrogens) viewer.setStyle({ elem: 'H' }, {});
+  drawBonds();
+
+  // Halos round highlighted atoms.
+  if (state.hl) {
+    const base = state.style === 'sphere' ? 1.15 : state.style === 'line' ? 0.45 : 0.62;
+    for (const [i, col] of state.hl.atomColor) {
+      const a = state.byIndex.get(i);
+      if (!visible(a)) continue;
+      const vdw = $3Dmol.elementVdwRadius?.(a.elem) ?? 1.6;
+      const r = state.style === 'sphere' ? vdw * base : base * (a.elem === 'H' ? 0.75 : 1);
+      viewer.addSphere({ center: { x: a.x, y: a.y, z: a.z }, radius: r, color: col, opacity: 0.5 });
+    }
+  }
+
+  if (showLabels()) {
+    for (const a of state.atoms) {
+      if (!visible(a)) continue;
+      viewer.addLabel(a.elem, {
+        position: { x: a.x, y: a.y, z: a.z }, inFront: true, fontSize: 12, fontColor: '#ffffff',
+        backgroundColor: '#000000', backgroundOpacity: 0.45, alignment: 'center', showBackground: true
+      });
+    }
+  }
+  viewer.render();
+}
+
+// ---------- side panel ----------
+
+function luminance(c) { return parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11; }
+
+function renderLegend() {
+  const counts = {};
+  for (const a of state.atoms) counts[a.elem] = (counts[a.elem] || 0) + 1;
+  const order = Object.keys(counts).sort((a, b) =>
+    (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
+  $('legend').innerHTML = order.map(e => {
+    const c = cpkColor(e);
+    return `<button class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${luminance(c) > 150 ? '#000' : '#fff'}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
+  }).join('');
+
+  const bc = {};
+  for (const bd of state.bonds) bc[bd.order] = (bc[bd.order] || 0) + 1;
+  $('bondLegend').innerHTML = [1, 2, 3, 4].filter(o => bc[o]).map(o => {
+    const name = BOND_NAMES[o];
+    const lines = o === 4 ? 2 : o;
+    return `<button class="chip" data-hl="${name} bonds"><span class="bline${o === 4 ? ' aro' : ''}">${'<i></i>'.repeat(lines)}</span>${name[0].toUpperCase() + name.slice(1)} × ${bc[o]}</button>`;
+  }).join('') || '<span class="tip">No bonds</span>';
+}
+
+function renderFacts(f, extra) {
+  $('title').textContent = f.Title || extra.query;
+  const rows = [
+    ['IUPAC name', f.IUPACName],
+    ['Formula', f.MolecularFormula?.replace(/(\d+)/g, '<sub>$1</sub>'), true],
+    ['Molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
+    ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
+    ['Charge', f.Charge ? String(f.Charge) : null],
+    ['CAS', f.cas],
+    ['PubChem CID', f.CID && `<a href="https://pubchem.ncbi.nlm.nih.gov/compound/${f.CID}" target="_blank" rel="noopener">${f.CID}</a>`, true],
+    ['SMILES', f.SMILES, false, 'mono'],
+    ['InChIKey', f.InChIKey, false, 'mono'],
+    ['Other names', f.synonyms?.join(' · ')],
+    ['Model', extra.src],
+    ['Found by', extra.how + (extra.corrected ? ` (corrected from “${extra.query}”)` : '')]
+  ];
+  $('facts').innerHTML = rows.filter(r => r[1]).map(([k, val, html, cls]) =>
+    `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${html ? val : esc(val)}</dd>`).join('');
+}
+
+function renderAlts(list, label) {
+  $('alts').innerHTML = list.length
+    ? `<h3>${esc(label)}</h3>` + list.map(x => `<button data-q="${esc(x.q)}">${esc(x.text)}</button>`).join('')
+    : '';
+}
+
+// ---------- highlight ----------
+
+function applyHighlight(query) {
+  const q = (query ?? $('hl').value).trim();
+  $('hl').value = q;
+  if (!q || !state.model) { state.hl = null; $('hlResult').innerHTML = ''; markChips(); render(); return; }
+  const results = evaluateQuery(q, state.atoms, state.bonds);
+  const atomCol = new Map(), bondCol = new Map();
+  for (const r of results) {
+    r.atoms.forEach(i => atomCol.has(i) || atomCol.set(i, r.color));
+    r.bonds.forEach(bd => bondCol.set(bkey(bd), r.color));
+  }
+  state.hl = { results, atomColor: atomCol, bondColor: bondCol };
+  $('hlResult').innerHTML = results.map(r => {
+    if (r.unknown) return `<span class="miss">“${esc(r.term)}” is not an element or bond type</span>`;
+    const n = r.isBond ? r.bonds.length : r.atoms.size;
+    const what = r.isBond ? r.label.replace(/bonds$/, n === 1 ? 'bond' : 'bonds') : `${r.label} ${n === 1 ? 'atom' : 'atoms'}`;
+    return n
+      ? `<span><span class="sw" style="background:${r.color}"></span>${n} ${esc(what)}</span>`
+      : `<span class="miss">No ${esc(r.isBond ? r.label : r.label + ' atoms')} in this molecule</span>`;
+  }).join('');
+  markChips();
+  render();
+}
+
+function markChips() {
+  const q = $('hl').value.toLowerCase();
+  document.querySelectorAll('.chip[data-hl]').forEach(c => c.classList.toggle('on', !!q && q.split(',').map(s => s.trim()).includes(c.dataset.hl.toLowerCase())));
+}
+
+// ---------- load ----------
+
+async function show(query, { cid: forcedCid } = {}) {
+  const job = ++state.loading;
+  $('go').disabled = true;
+  try {
+    let res;
+    if (forcedCid) res = { cids: [forcedCid], how: 'PubChem CID' };
+    else res = await resolveInput(query, msg => job === state.loading && setStatus(msg));
+    if (job !== state.loading) return;
+
+    const cid = res.cids[0];
+    setStatus('Building 3D model…');
+    const [struct, facts] = await Promise.all([
+      fetchStructure(cid, res.smiles),
+      cid ? fetchFacts(cid) : Promise.resolve({ Title: query, SMILES: res.smiles })
+    ]);
+    if (job !== state.loading) return;
+
+    viewer.clear();
+    state.model = viewer.addModel(struct.sdf, 'sdf', { keepH: true });
+    state.atoms = viewer.selectedAtoms({});
+    state.byIndex = new Map(state.atoms.map(a => [a.index, a]));
+    state.bonds = analyseBonds(state.atoms);
+    viewer.setHoverable({}, true, onHover, onUnhover);
+    state.molKey = `${job}:${query}`;   // new key → Studio re-fits its camera
+    renderLegend();
+    applyHighlight();          // keeps the current highlight query for the new molecule
+    viewer.zoomTo();
+    viewer.zoom(1.0);
+    viewer.render();
+    renderFacts(facts, { ...res, query, src: struct.src });
+    setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.' : '');
+    try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
+
+    if (res.cids.length > 1) {
+      const t = await fetchTitles(res.cids.slice(1, 8)).catch(() => []);
+      renderAlts(t.map(x => ({ q: 'cid:' + x.CID, text: `${x.Title || 'CID ' + x.CID} (${x.MolecularFormula})` })), 'Other matches');
+    } else if (res.suggestions?.length) {
+      renderAlts(res.suggestions.map(s => ({ q: s, text: s })), 'Did you mean');
+    } else renderAlts([], '');
+  } catch (e) {
+    if (job !== state.loading) return;
+    setStatus(e.message || 'Something went wrong.', true);
+    renderAlts((e.suggestions || []).map(s => ({ q: s, text: s })), 'Did you mean');
+  } finally {
+    if (job === state.loading) $('go').disabled = false;
+  }
+}
+
+// Hover: name of the atom and what it is bonded to.
+let hoverLabel = null;
+function onHover(atom) {
+  if (hoverLabel || !atom || useStudio()) return;
+  hoverLabel = viewer.addLabel(describeAtom(atom), {
+    position: { x: atom.x, y: atom.y, z: atom.z }, inFront: true, fontSize: 13, fontColor: '#0a2540',
+    backgroundColor: '#ffffff', backgroundOpacity: 0.92, borderRadius: 6, alignment: 'bottomCenter'
+  });
+}
+function onUnhover() { if (hoverLabel) { viewer.removeLabel(hoverLabel); hoverLabel = null; } }
+
+function run(q) {
+  const m = /^cid:(\d+)$/.exec(q);
+  if (m) show(q, { cid: +m[1] }); else { $('q').value = q; show(q); }
+}
+
+// ---------- events ----------
+
+$('searchForm').addEventListener('submit', e => { e.preventDefault(); run($('q').value); });
+$('hlForm').addEventListener('submit', e => { e.preventDefault(); applyHighlight(); });
+$('hlClear').addEventListener('click', () => applyHighlight(''));
+
+document.querySelector('.info').addEventListener('click', e => {
+  const c = e.target.closest('.chip[data-hl]');
+  if (!c) return;
+  applyHighlight(c.classList.contains('on') ? '' : c.dataset.hl);
+});
+
+let acTimer;
+$('q').addEventListener('input', () => {
+  clearTimeout(acTimer);
+  const val = $('q').value.trim();
+  if (val.length < 3) return;
+  acTimer = setTimeout(async () => {
+    const terms = await autocomplete(val);
+    $('suggestList').innerHTML = terms.map(t => `<option value="${esc(t)}">`).join('');
+  }, 250);
+});
+
+$('alts').addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) run(b.dataset.q); });
+
+document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
+  state.style = b.dataset.style;
+  document.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x === b));
+  render();
+}));
+
+function toggle(btn, key, after) {
+  $(btn).addEventListener('click', () => {
+    state[key] = !state[key];
+    $(btn).classList.toggle('on', state[key]);
+    $(btn).setAttribute('aria-pressed', state[key]);
+    after();
+  });
+}
+toggle('labelsBtn', 'labels', render);
+toggle('hydrogensBtn', 'hydrogens', render);
+function applySpin() {
+  viewer.spin(state.spin && !useStudio() ? 'y' : false);
+  window.Studio?.spin(state.spin && useStudio());
+}
+toggle('spinBtn', 'spin', applySpin);
+$('resetBtn').addEventListener('click', () => {
+  if (useStudio()) return Studio.fit();
+  viewer.zoomTo(); viewer.zoom(1.0); viewer.render();
+});
+
+// Renderer switch: Classic (3Dmol.js) or Studio (Three.js).
+function setRenderer(r) {
+  state.renderer = r;
+  document.querySelectorAll('[data-renderer]').forEach(x => x.classList.toggle('on', x.dataset.renderer === r));
+  window.Studio?.show(r === 'studio');
+  applySpin();
+  render();
+  if (r === 'classic') { viewer.resize(); viewer.render(); }
+}
+document.querySelectorAll('[data-renderer]').forEach(b => b.addEventListener('click', () => setRenderer(b.dataset.renderer)));
+// studio.js is a module and loads after this script.
+addEventListener('studio-ready', () => { if (state.renderer === 'studio') setRenderer('studio'); });
+
+const ro = new ResizeObserver(() => { viewer.resize(); viewer.render(); });
+ro.observe($('viewer'));
+
+// Used by the periodic table view (ptable.js).
+window.molApp = {
+  counts() { const c = {}; for (const a of state.atoms) c[a.elem] = (c[a.elem] || 0) + 1; return c; },
+  title: () => state.model ? $('title').textContent : '',
+  highlight: q => applyHighlight(q),
+  load: q => run(q),
+  resize: () => { viewer.resize(); viewer.render(); window.Studio?.resize(); },
+  setRenderer
+};
+
+const fromHash = () => decodeURIComponent(location.hash.slice(1));
+addEventListener('hashchange', () => { const q = fromHash(); if (q && q !== $('q').value) run(q); });
+run(fromHash() || 'citric acid');
+}

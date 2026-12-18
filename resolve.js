@@ -1,0 +1,220 @@
+// Turns whatever the user typed into a structure with 3D coordinates.
+//
+// Accepted input: common/trivial names, IUPAC names, synonyms, CAS numbers,
+// molecular formulas, SMILES and InChI. Order of attempts depends on what the
+// input looks like; small misspellings are corrected against a local word list
+// and PubChem's autocomplete.
+
+const PUG = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug';
+const PUG_AUTO = 'https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound';
+const OPSIN = 'https://www.ebi.ac.uk/opsin/ws';
+const CACTUS = 'https://cactus.nci.nih.gov/chemical/structure';
+
+// Words people often type. Element names come from cpk.js.
+const COMMON_NAMES = [
+  'water','ethanol','methanol','propanol','isopropanol','butanol','acetone','acetic acid','formic acid','citric acid',
+  'lactic acid','ascorbic acid','vitamin c','oxalic acid','benzoic acid','salicylic acid','sulfuric acid','sulphuric acid',
+  'nitric acid','hydrochloric acid','phosphoric acid','carbonic acid','hydrogen peroxide','ammonia','methane','ethane',
+  'propane','butane','pentane','hexane','heptane','octane','ethene','ethylene','ethyne','acetylene','propene','benzene',
+  'toluene','xylene','phenol','aniline','naphthalene','anthracene','pyridine','furan','thiophene','pyrrole','indole',
+  'caffeine','nicotine','theobromine','aspirin','paracetamol','acetaminophen','ibuprofen','penicillin','morphine',
+  'codeine','dopamine','serotonin','adrenaline','epinephrine','noradrenaline','melatonin','histamine','cholesterol',
+  'testosterone','estradiol','cortisol','glucose','fructose','sucrose','lactose','maltose','ribose','deoxyribose',
+  'cellulose','glycerol','urea','glycine','alanine','valine','leucine','isoleucine','proline','serine','threonine',
+  'cysteine','methionine','phenylalanine','tyrosine','tryptophan','aspartic acid','glutamic acid','lysine','arginine',
+  'histidine','asparagine','glutamine','adenine','guanine','cytosine','thymine','uracil','atp','nad','capsaicin',
+  'menthol','vanillin','limonene','carvone','retinol','beta carotene','chlorophyll','heme','hemoglobin','insulin',
+  'carbon dioxide','carbon monoxide','nitrous oxide','nitric oxide','nitrogen dioxide','sulfur dioxide','ozone',
+  'sodium chloride','sodium bicarbonate','sodium hydroxide','potassium hydroxide','calcium carbonate','table salt',
+  'baking soda','bleach','sodium hypochlorite','chloroform','dichloromethane','carbon tetrachloride','diethyl ether',
+  'formaldehyde','acetaldehyde','ethyl acetate','tnt','trinitrotoluene','nitroglycerin','dmso','thc','cbd','lsd',
+  'mdma','ethylene glycol','propylene glycol','cyclohexane','cyclopentane','cubane','buckminsterfullerene','fullerene',
+  'adamantane','camphor','quinine','strychnine','cocaine','atropine','sildenafil','warfarin','metformin','dextrose'
+];
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+  return r.json();
+}
+async function getText(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+  return r.text();
+}
+
+// ---------- input classification ----------
+
+const RE_CAS = /^\d{2,7}-\d{2}-\d$/;
+const RE_FORMULA = /^(?:[A-Z][a-z]?\d*)+$/;
+const RE_SMILES_CHARS = /^[A-Za-z0-9@+\-\[\]\(\)=#$\\\/%.:*]+$/;
+const RE_SMILES_SPECIAL = /[=#\(\)\[\]@\\\/%]|\d/;
+
+function looksLikeFormula(s) {
+  if (!RE_FORMULA.test(s)) return false;
+  const syms = s.match(/[A-Z][a-z]?/g);
+  if (!syms.every(x => ELEMENT_NAMES[x])) return false;
+  // "CCO" is ethanol in SMILES, not a formula: a repeated symbol with no digits means SMILES.
+  return /\d/.test(s) || new Set(syms).size === syms.length;
+}
+function looksLikeSmiles(s) {
+  if (/\s/.test(s) || !RE_SMILES_CHARS.test(s)) return false;
+  // Outside [brackets], SMILES only uses organic-subset atom letters; "caffeine" or "butanol" fail this.
+  const letters = s.replace(/\[[^\]]*\]/g, '').replace(/[^A-Za-z]/g, '');
+  if (!/^(?:Cl|Br|[BCNOPSFIbcnops])*$/.test(letters)) return false;
+  return RE_SMILES_SPECIAL.test(s) || /^[BCNOPSFI][BCNOPSFIl]*$/.test(s);
+}
+
+// Damerau–Levenshtein (optimal string alignment) distance, for typo correction.
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function spellSuggest(s) {
+  const q = s.toLowerCase();
+  const words = [...COMMON_NAMES, ...Object.values(ELEMENT_NAMES).map(n => n.toLowerCase())];
+  const max = q.length <= 5 ? 1 : q.length <= 10 ? 2 : 3;
+  return words.map(w => ({ w, d: editDistance(q, w) }))
+    .filter(x => x.d > 0 && x.d <= max)
+    .sort((a, b) => a.d - b.d).slice(0, 5).map(x => x.w);
+}
+
+// ---------- lookups (each returns a list of CIDs, or throws) ----------
+
+async function cidsByName(name) {
+  const j = await getJSON(`${PUG}/compound/name/${encodeURIComponent(name)}/cids/JSON`);
+  return j.IdentifierList.CID;
+}
+async function cidsBySmiles(smi) {
+  const j = await getJSON(`${PUG}/compound/smiles/cids/JSON`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'smiles=' + encodeURIComponent(smi)
+  });
+  const cids = j.IdentifierList.CID.filter(c => c > 0);
+  if (!cids.length) throw new Error('not in PubChem');
+  return cids;
+}
+async function cidsByInchi(inchi) {
+  const j = await getJSON(`${PUG}/compound/inchi/cids/JSON`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'inchi=' + encodeURIComponent(inchi)
+  });
+  return j.IdentifierList.CID;
+}
+async function cidsByFormula(f) {
+  // fastformula can answer 202 "waiting"; retry briefly.
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch(`${PUG}/compound/fastformula/${encodeURIComponent(f)}/cids/JSON?MaxRecords=12`);
+    if (r.ok) { const j = await r.json(); if (j.IdentifierList) return j.IdentifierList.CID; }
+    else if (r.status !== 202) throw new Error('HTTP ' + r.status);
+    await sleep(800);
+  }
+  throw new Error('formula search timed out');
+}
+async function smilesByOpsin(name) {
+  const t = (await getText(`${OPSIN}/${encodeURIComponent(name)}.smi`)).trim();
+  if (!t) throw new Error('OPSIN: no parse');
+  return t;
+}
+async function smilesByCactus(name) {
+  const t = (await getText(`${CACTUS}/${encodeURIComponent(name)}/smiles`)).trim().split('\n')[0];
+  if (!t || /</.test(t)) throw new Error('CACTUS: no result');
+  return t;
+}
+async function autocomplete(q) {
+  try {
+    const j = await getJSON(`${PUG_AUTO}/${encodeURIComponent(q)}/json?limit=6`);
+    return j.dictionary_terms?.compound ?? [];
+  } catch { return []; }
+}
+
+// ---------- main resolver ----------
+
+// Returns { cids, how, smiles?, corrected? }. smiles is set when the structure
+// is known only as SMILES (not in PubChem).
+async function resolveInput(raw, onStep = () => {}) {
+  const s = raw.trim().replace(/\s+/g, ' ');
+  if (!s) throw new Error('Type a chemical name first.');
+
+  if (/^InChI=/i.test(s)) { onStep('Looking up InChI…'); return { cids: await cidsByInchi(s), how: 'InChI' }; }
+  if (RE_CAS.test(s)) { onStep('Looking up CAS number…'); return { cids: await cidsByName(s), how: 'CAS number' }; }
+
+  const tries = [];
+  if (looksLikeFormula(s)) tries.push(['formula', () => cidsByFormula(s)]);
+  // SMILES first when it has SMILES punctuation, or is only upper-case atom
+  // letters such as "CCO" (names are words; "CCO" as a name hits odd synonyms).
+  const smilesFirst = looksLikeSmiles(s) && (RE_SMILES_SPECIAL.test(s) || /^[BCNOPSFI][BCNOPSFIl]+$/.test(s));
+  if (smilesFirst) tries.push(['SMILES', () => cidsBySmiles(s)]);
+  tries.push(['name', () => cidsByName(s)]);
+  if (looksLikeSmiles(s) && !smilesFirst) tries.push(['SMILES', () => cidsBySmiles(s)]);
+
+  for (const [how, fn] of tries) {
+    try { onStep(`Searching PubChem by ${how}…`); return { cids: await fn(), how }; } catch { /* next */ }
+  }
+
+  // Systematic names PubChem does not know: parse them.
+  for (const [how, fn] of [['IUPAC name parser (OPSIN)', smilesByOpsin], ['NCI name resolver', smilesByCactus]]) {
+    try {
+      onStep(`Trying the ${how}…`);
+      const smi = await fn(s);
+      try { return { cids: await cidsBySmiles(smi), how }; }
+      catch { return { cids: [], smiles: smi, how }; }
+    } catch { /* next */ }
+  }
+
+  // Misspellings.
+  onStep('Checking spelling…');
+  const local = spellSuggest(s);
+  if (local.length) {
+    try { return { cids: await cidsByName(local[0]), how: 'name', corrected: local[0], suggestions: local.slice(1) }; } catch {}
+  }
+  const remote = await autocomplete(s);
+  const err = new Error(`No chemical found for “${s}”.`);
+  err.suggestions = [...new Set([...local, ...remote])].slice(0, 6);
+  throw err;
+}
+
+// ---------- structure + facts ----------
+
+async function fetchStructure(cid, smilesFallback) {
+  if (cid) {
+    try { return { sdf: await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=3d`), dim: '3D', src: 'PubChem 3D conformer' }; } catch {}
+  }
+  let smi = smilesFallback;
+  if (!smi && cid) {
+    try { smi = (await getJSON(`${PUG}/compound/cid/${cid}/property/SMILES/JSON`)).PropertyTable.Properties[0].SMILES; } catch {}
+  }
+  if (smi) {
+    try {
+      const sdf = await getText(`${CACTUS}/${encodeURIComponent(smi)}/file?format=sdf&get3d=true`);
+      if (/V2000|V3000/.test(sdf)) return { sdf, dim: '3D', src: 'NCI CACTUS generated 3D' };
+    } catch {}
+  }
+  if (cid) {
+    return { sdf: await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=2d`), dim: '2D', src: 'PubChem 2D layout (no 3D model available)' };
+  }
+  throw new Error('No coordinates available for this structure.');
+}
+
+async function fetchFacts(cid) {
+  const props = 'Title,IUPACName,MolecularFormula,MolecularWeight,ExactMass,SMILES,InChIKey,Charge';
+  const p = (await getJSON(`${PUG}/compound/cid/${cid}/property/${props}/JSON`)).PropertyTable.Properties[0];
+  let synonyms = [];
+  try { synonyms = (await getJSON(`${PUG}/compound/cid/${cid}/synonyms/JSON`)).InformationList.Information[0].Synonym; } catch {}
+  const cas = synonyms.find(x => RE_CAS.test(x));
+  return { ...p, cas, synonyms: synonyms.filter(x => x !== cas && !/^[A-Z0-9]{8,}$/.test(x)).slice(0, 6) };
+}
+
+async function fetchTitles(cids) {
+  if (!cids.length) return [];
+  const j = await getJSON(`${PUG}/compound/cid/${cids.join(',')}/property/Title,MolecularFormula/JSON`);
+  return j.PropertyTable.Properties;
+}
