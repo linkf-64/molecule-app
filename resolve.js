@@ -252,9 +252,16 @@ async function resolveInput(raw, onStep = () => {}) {
 
 // True when an SDF holds a real 3D model: not flat, and bond lengths near
 // normal values. NCI CACTUS sends a flat 2D drawing for very large molecules.
+// The molfile header (line 2, columns 21-22) says 2D or 3D. A file marked 2D
+// is never used as 3D. A file marked 3D may be planar (benzene: every z = 0),
+// so then only the bond lengths count, not the depth.
 function usable3d(sdf) {
+  const dim = (String(sdf).split('\n')[1] || '').slice(20, 22).toUpperCase();
+  if (dim === '2D') return false;
   const m = parseMolBlock(sdf);
-  return !m || modelQuality(m.atoms, m.bonds).ok;   // V3000: no check
+  if (!m) return true;   // V3000: no check
+  const q = modelQuality(m.atoms, m.bonds);
+  return dim === "3D" ? q.badBonds <= Math.max(1, m.bonds.length * 0.02) : q.ok;
 }
 
 // 3D model made in the browser (gen3d-worker.js). Resolves to
