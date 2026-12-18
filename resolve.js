@@ -255,10 +255,15 @@ function sdfAtomLines(sdf) {
   const L = sdf.split(/\r?\n/), n = +L[3]?.slice(0, 3), m = +L[3]?.slice(3, 6);
   return { L, n: n || 0, m: m || 0 };
 }
-// True when every z coordinate is 0: a 2D layout, also when the file says 3D.
+// True for a 2D layout. The molfile header (line 2, columns 21-22) says 2D or 3D:
+// trust it, because a planar molecule can have valid 3D coordinates with z = 0.
+// Only when the header gives neither, check that every z coordinate is 0.
 function sdfIsFlat(sdf) {
   const { L, n } = sdfAtomLines(sdf);
   if (!n) return false;
+  const dim = (L[1] || '').slice(20, 22).toUpperCase();
+  if (dim === '2D') return true;
+  if (dim === '3D') return false;
   for (let i = 0; i < n; i++) if (Math.abs(+L[4 + i].slice(20, 30)) > 1e-3) return false;
   return true;
 }

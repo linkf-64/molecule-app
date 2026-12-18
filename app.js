@@ -242,7 +242,8 @@ function renderFlat() {
   const svg = el.querySelector('svg');
   const w = +svg.getAttribute('width'), h = +svg.getAttribute('height');
   const fit = Math.min((el.clientWidth - 140) / w, (el.clientHeight - 120) / h, 1.8);
-  const scale = Math.max(0.2, fit) * state.flatZoom;
+  // No minimum scale: a large diagram must fit the panel. Manual zoom still works.
+  const scale = Math.max(0.01, fit) * state.flatZoom;
   svg.setAttribute('width', (w * scale).toFixed(0));
   svg.setAttribute('height', (h * scale).toFixed(0));
 }

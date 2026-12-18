@@ -33,3 +33,14 @@ assert.deepEqual(Array.from(search('H bonds AND C=O'), r => r.bonds.length), [2,
 assert.equal(ctx.evaluateQuery('bonds', [], [])[0].bonds.length, 0);
 assert.equal(ctx.evaluateQuery('H bonds', [atoms[0],atoms[4]], [{a:0,b:4,order:1}])[0].bonds.length, 1);
 console.log('Bond search checks passed');
+
+// sdfIsFlat: trust the molfile header (line 2, columns 21-22) before the z coordinates.
+{
+  const mol = (dim, z) => ['', '  CACTUS12' + '1218260000' + dim, '', '  2  1  0  0  0  0  0  0  0  0999 V2000',
+    `    0.0000    0.0000    ${z}.0000 C   0  0`, `    1.0000    0.0000    0.0000 O   0  0`, '  1  2  1  0', 'M  END'].join('\n');
+  assert.equal(ctx.sdfIsFlat(mol('2D', 1)), true, 'header 2D');
+  assert.equal(ctx.sdfIsFlat(mol('3D', 0)), false, 'planar 3D stays 3D');
+  assert.equal(ctx.sdfIsFlat(mol('  ', 0)), true, 'no header, all z = 0');
+  assert.equal(ctx.sdfIsFlat(mol('  ', 1)), false, 'no header, depth');
+  console.log('sdfIsFlat header checks passed');
+}
