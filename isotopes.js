@@ -213,6 +213,16 @@ function isotopeDescriptor(atoms, isoMap) {
   return parts.length ? { text: '(' + parts.join(',') + ')', complete } : null;
 }
 
+// PubChem formula with its charge apart: "CO3-2" → "CO₃²⁻", "Fe+3" → "Fe³⁺",
+// "NH4+" → "NH₄⁺". The charge digits are never atom counts.
+function pubchemFormulaText(mf) {
+  if (!mf) return mf;
+  const m = String(mf).match(/^(.*?[A-Za-z)\]\d])([+-])(\d*)$/);
+  const body = m ? m[1] : String(mf);
+  const charge = m ? (m[2] === '+' ? 1 : -1) * (+m[3] || 1) : 0;
+  return body.replace(/\d+/g, subNum) + chargeText(charge);
+}
+
 // Formula in Hill order with nuclides: "²H₂O", "¹³CH₄", with the net charge.
 function isotopeFormula(atoms, isoMap, netCharge = 0) {
   const counts = new Map();

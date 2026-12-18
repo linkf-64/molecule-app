@@ -111,6 +111,8 @@ check('descriptor HDO is incomplete', run('isotopeDescriptor(w, new Map([[1,2]])
 ctx.me = mk(['C', 'H', 'H', 'H', 'H']);
 check('descriptor ¹³CD₄ = (¹³C,²H₄)', run('isotopeDescriptor(me, new Map([[0,13],[1,2],[2,2],[3,2],[4,2]])).text') === '(¹³C,²H₄)');
 check('formula ¹³CD₄ = ¹³C²H₄', run('isotopeFormula(me, new Map([[0,13],[1,2],[2,2],[3,2],[4,2]]))') === '¹³C²H₄');
+for (const [mf, want] of [['CO3-2', 'CO₃²⁻'], ['Fe+3', 'Fe³⁺'], ['H4N+', 'H₄N⁺'], ['C2H3O2-', 'C₂H₃O₂⁻'], ['O4S-2', 'O₄S²⁻'], ['C6H12O6', 'C₆H₁₂O₆'], ['ClNa', 'ClNa']])
+  check(`PubChem formula ${mf} → ${want}`, run(`pubchemFormulaText(${JSON.stringify(mf)})`) === want, run(`pubchemFormulaText(${JSON.stringify(mf)})`));
 check('formula NH₄⁺ charge', (ctx.nh = mk(['N','H','H','H','H']), run('isotopeFormula(nh, new Map(), 1)')) === 'H₄N⁺');
 for (const [smi, name] of [['[2H]O[2H]', 'oxidane'], ['[3H]O[3H]', 'oxidane'], ['[2H]C([2H])([2H])O[2H]', 'methanol'], ['[2H][2H]', 'molecular hydrogen']]) {
   ctx.smi = smi;

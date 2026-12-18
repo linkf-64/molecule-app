@@ -191,7 +191,7 @@ function renderFacts(f, extra) {
   const rows = [
     ['IUPAC name', iupacName(f), true],
     ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
-    ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : f.MolecularFormula?.replace(/(\d+)/g, '<sub>$1</sub>'), true],
+    ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true],
     ['PubChem molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
     ['Molar mass with isotopes', isoMassText(), true],
