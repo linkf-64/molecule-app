@@ -5,18 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Molecule viewer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <header class="bar">
-  <h1>Molecule viewer</h1>
-  <nav class="views" aria-label="Views">
+  <h1 class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+      <path d="M16 3 27.3 9.5v13L16 29 4.7 22.5v-13Z"/>
+      <circle class="ring" cx="16" cy="16" r="7" stroke="#d8342b"/>
+    </svg>
+    Molecule viewer
+  </h1>
+  <nav class="views" aria-label="Views" data-radio>
     <button data-view="molecule" class="on">Molecule</button>
     <button data-view="table">Periodic table</button>
   </nav>
   <form id="searchForm" autocomplete="off">
-    <input id="q" type="search" placeholder="Name, IUPAC name, formula, SMILES or CAS — e.g. citric acid" aria-label="Chemical to show" list="suggestList">
+    <span class="field"><input id="q" type="search" placeholder="Name, IUPAC name, formula, SMILES or CAS, for example citric acid" aria-label="Chemical to show" list="suggestList"></span>
     <datalist id="suggestList"></datalist>
     <button type="submit" id="go">Show</button>
   </form>
@@ -30,13 +37,13 @@
     </div>
     <div id="status" class="status" role="status">Type a chemical name to start.</div>
     <form id="hlForm" class="hl" autocomplete="off">
-      <input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds">
+      <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
       <button type="submit">Highlight</button>
       <button type="button" id="hlClear">Clear</button>
     </form>
     <div id="hlResult" class="hlresult" aria-live="polite"></div>
     <div class="tools">
-      <div class="seg" role="group" aria-label="Model style">
+      <div class="seg" role="group" aria-label="Model style" data-radio>
         <button data-style="ballstick" class="on">Ball and stick</button>
         <button data-style="stick">Sticks</button>
         <button data-style="sphere">Space-filling</button>
@@ -49,7 +56,7 @@
         <button id="spinBtn" aria-pressed="false">Spin</button>
         <button id="resetBtn">Reset view</button>
       </div>
-      <div class="seg" role="group" aria-label="Renderer">
+      <div class="seg" role="group" aria-label="Renderer" data-radio>
         <button data-renderer="studio" class="on">Studio</button>
         <button data-renderer="classic">Classic</button>
       </div>
@@ -75,7 +82,7 @@
 <section id="tableView" class="ptview" hidden>
   <div class="pthead">
     <h2>Periodic table</h2>
-    <input id="ptFind" type="search" placeholder="Find: name, symbol or number" aria-label="Find an element">
+    <span class="field"><input id="ptFind" type="search" placeholder="Find: name, symbol or number" aria-label="Find an element"></span>
   </div>
   <div id="ptKey" class="ptkey"></div>
   <div class="ptbody">
@@ -98,6 +105,7 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="studio.js?v=15"></script>
+<script type="module" src="studio.js?v=20"></script>
+<script src="ui.js?v=20"></script>
 </body>
 </html>

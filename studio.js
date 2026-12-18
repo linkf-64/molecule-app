@@ -356,6 +356,9 @@ function resize() {
   labels.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  // The layout can change after the first draw (web fonts, panel content):
+  // fit again until the user moves the view.
+  if (fitted && !userMoved) fit(lastRadius, { keepDirection: true });
   dirty = true;
 }
 const ro = new ResizeObserver(resize);
