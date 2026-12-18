@@ -6,7 +6,8 @@ A web app that makes a 3D model of a chemical from the name that you type.
 - Uses CPK colours. Grey rods show the bonds: 2 rods for a double bond, 3 for a triple bond, and a dashed rod for an aromatic bond.
 - Use `bonds` for all model bonds or `hydrogen bonds` for bonds to H. The search uses explicit model bonds only. It does not infer intermolecular hydrogen bonds.
 - Use `hydrogen` for atoms, `double bonds` for bond order or `C=O` for a specific pair.
-- Has 5 styles: ball and stick, sticks, space-filling, wireframe and glass.
+- Has 5 styles: ball and stick, glass, sticks, space-filling and wireframe. The settings wheel holds labels, hydrogens, spin and the renderer switch.
+- A compound with no 3D record (for example semaglutide) shows as a flat 2D layout, with bonds scaled to 1.5 Å.
 - Has 2 renderers: Studio (Three.js, the default) and Classic (3Dmol.js).
 - Has a periodic table with all 118 elements (IUPAC 2021 layout).
 - Shows charges on atoms (N⁺ in ammonium). Shows salts such as sodium chloride as separate ions, 2.8 Å apart, with no covalent bond.

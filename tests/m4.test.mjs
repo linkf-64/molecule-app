@@ -3,7 +3,7 @@ import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ctx = vm.createContext({ fetch: (u, o) => /^https?:/.test(u) ? fetch(u, o) : Promise.resolve(new Response(fs.readFileSync(path.join(root, u)))),
   setTimeout, console, $3Dmol: { elementColors: { Jmol: {} } }, Response });
-for (const f of ['cpk.js', 'resolve.js', 'highlight.js', 'isotopes.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
+for (const f of ['cpk.js', 'geom3d.js', 'resolve.js', 'highlight.js', 'isotopes.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 const run = c => vm.runInContext(c, ctx);
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
@@ -120,5 +120,26 @@ for (const [smi, name] of [['[2H]O[2H]', 'oxidane'], ['[3H]O[3H]', 'oxidane'], [
   check(`parent name of ${smi}`, n === name, n);
 }
 
+// Semaglutide (Ozempic): no 3D record, and CACTUS sends a flat 2D drawing.
+// The app must not show that drawing as "generated 3D". In the browser a Web
+// Worker then makes a real 3D model; Node has no Worker, so the PubChem 2D
+// layout is the result here, marked 2D.
+{
+  const smi = (await run(`getJSON(PUG + '/compound/cid/56843331/property/SMILES/JSON')`)).PropertyTable.Properties[0].SMILES;
+  ctx.cactus = await run(`getText(CACTUS + '/' + encodeURIComponent(${JSON.stringify(smi)}) + '/file?format=sdf&get3d=true')`);
+  check('semaglutide: CACTUS file is rejected as 3D (flat)', run('usable3d(cactus)') === false);
+  const st = await run('fetchStructure(56843331)');
+  check('semaglutide: not shown as CACTUS 3D', !/CACTUS/.test(st.src) && (st.dim === '2D' || st.generated), `${st.dim} · ${st.src}`);
+}
+// relaxGeometry: a stretched aspirin model returns to normal bond lengths.
+{
+  ctx.asp = await run(`getText(PUG + '/compound/cid/2244/SDF?record_type=3d')`);
+  const r = run(`(() => { const m = parseMolBlock(asp); const big = m.atoms.map(a => ({ ...a, x: a.x * 1.2, y: a.y * 1.2, z: a.z * 1.2 }));
+    const before = modelQuality(big, m.bonds); const after = modelQuality(relaxGeometry(big, m.bonds), m.bonds);
+    return { before: before.ok, after: after.ok, worst: after.worstError, real: modelQuality(m.atoms, m.bonds).ok }; })()`);
+  check('modelQuality: PubChem aspirin 3D is ok', r.real);
+  check('modelQuality: aspirin stretched by 20% is not ok', !r.before);
+  check('relaxGeometry: stretched aspirin is ok again', r.after, `worst ${r.worst.toFixed(2)} Å`);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

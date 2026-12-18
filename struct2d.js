@@ -133,12 +133,14 @@ function drawStructure(mol, mode) {
     const isoW = a.iso ? String(a.iso).length * W_SUB : 0;
     const chgW = a.charge ? (Math.abs(a.charge) > 1 ? 2 : 1) * W_SUB : 0;
     const hW = nH ? W_UP + (nH > 1 ? W_SUB : 0) : 0;
-    let x0 = p.x - half - isoW, x1 = p.x + half + chgW, y0 = p.y - FS * 0.62, y1 = p.y + FS * 0.42;
+    // Text baseline is p.y + 6 and capitals are about 0.7 × FS tall, so a symbol
+    // spans p.y - 6 to p.y + 6; an isotope number (font 10, dy -7) reaches p.y - 8.
+    let x0 = p.x - half - isoW, x1 = p.x + half + chgW, y0 = p.y - (a.iso || a.charge ? 9 : FS * 0.42), y1 = p.y + FS * 0.42;
     if (nH && side === 'right') x1 += hW;
     if (nH && side === 'left') x0 -= hW;
     if (nH && side === 'up') y0 -= FS * 0.95;
     if (nH && side === 'down') y1 += FS * 0.95;
-    return { side, box: { x0: x0 - GAP, x1: x1 + GAP, y0: y0 - GAP, y1: y1 + GAP }, p, half, isoW };
+    return { side, raw: { x0, x1, y0, y1 }, box: { x0: x0 - GAP, x1: x1 + GAP, y0: y0 - GAP, y1: y1 + GAP }, p, half, isoW };
   }
   const overlap = (A, B) => Math.max(0, Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0)) * Math.max(0, Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0));
   function segHitsBox(p, q, b) {
@@ -166,14 +168,15 @@ function drawStructure(mol, mode) {
     return Object.keys(cand).sort((m, n) => score(n) - score(m));
   };
   const placed = new Map();
-  // Crowded atoms first: they have the fewest good options.
-  const order = [...labelled].sort((m, n) => n.nH - m.nH || n.a.nb.length - m.a.nb.length);
+  // Labels with no H group have one place only, so they go first. Then the
+  // crowded atoms, because they have the fewest good options.
+  const order = [...labelled].sort((m, n) => (m.nH > 0) - (n.nH > 0) || n.nH - m.nH || n.a.nb.length - m.a.nb.length);
   for (const L of order) {
     let best = null;
     sidePref(L).forEach((side, rank) => {
       const lay = layout(L, side);
       let cost = rank * 2;
-      for (const o of placed.values()) cost += overlap(lay.box, o.box) * 4;
+      for (const o of placed.values()) cost += overlap(lay.box, o.box) * 4 + overlap(lay.raw, o.raw) * 60;   // text on text is much worse than a small gap
       for (const sg of segs) if (sg.bd.a !== L.a.i && sg.bd.b !== L.a.i && segHitsBox(sg.p, sg.q, lay.box)) cost += 60;
       if (!best || cost < best.cost) best = { ...lay, cost };
     });
@@ -256,6 +259,8 @@ function drawStructure(mol, mode) {
     }
     out.push('</g>');
   }
+  // Label boxes of the last drawing, one list per label (tests check overlaps).
+  drawStructure.boxes = [...placed.values()].map(l => [l.raw]);
   const title = mode === 'skeletal' ? 'Skeletal formula' : 'Displayed formula';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${title}" font-family="IBM Plex Sans, system-ui, sans-serif">${out.join('')}</svg>`;
 }

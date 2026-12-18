@@ -301,6 +301,6 @@ dd.long .showall:hover{text-decoration:underline}
 @media (max-width:480px){
   .stagebar{flex-wrap:nowrap;gap:8px;padding:8px 12px}
   .sview{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  .sview button{padding:0 7px;font-size:13px;white-space:nowrap}
+  .sview button{flex:none;padding:0 7px;font-size:13px;white-space:nowrap}
   .gearbody{right:12px}
 }
