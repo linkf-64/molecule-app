@@ -202,8 +202,9 @@ function setSview(v) {
   document.querySelectorAll('[data-sview]').forEach(x => x.classList.toggle('on', x.dataset.sview === v));
   const flat = v !== '3d';
   $('flat').hidden = !flat;
-  document.querySelector('.only3d').hidden = flat;
+  document.querySelectorAll('.only3d').forEach(e => { e.hidden = flat; });
   document.querySelector('.only2d').hidden = !flat;
+  dispatchEvent(new CustomEvent('molapp:view', { detail: { sview: v } }));
   if (flat) { state.flatZoom = 1; renderFlat(); }
   else { viewer.resize(); viewer.render(); window.Studio?.resize(); }
 }
@@ -270,30 +271,38 @@ function renderLegend() {
 
 function renderFacts(f, extra) {
   $('title').textContent = f.Title || extra.query;
-  const rows = [
+  const formula = state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula));
+  const mass = isoMassText() || (f.MolecularWeight && `${esc(f.MolecularWeight)} g/mol`);
+  // Readout: the two values people look for first, large, under the name.
+  $('readout').innerHTML = (formula ? `<span class="f"><span class="vh">Formula: </span>${formula}</span>` : '')
+    + (mass ? `<span class="m"><span class="vh">Molar mass: </span>${mass}</span>` : '');
+  const main = [
     ['IUPAC name', iupacName(f), true],
     ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
-    ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true],
-    ['PubChem molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
+    ['PubChem molar mass', isoMassText() && f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
-    ['Molar mass with isotopes', isoMassText(), true],
     ['Charge', f.Charge ? String(f.Charge) : null],
     ['Ions', ionText()],
+    ['Model', extra.src]
+  ];
+  const ids = [
     ['CAS', f.cas],
     ['PubChem CID', f.CID && `<a href="https://pubchem.ncbi.nlm.nih.gov/compound/${f.CID}" target="_blank" rel="noopener">${f.CID}</a>`, true],
     ['SMILES', f.SMILES, false, 'mono'],
     ['InChIKey', f.InChIKey, false, 'mono'],
     ['Other names', f.synonyms?.join(' · ')],
-    ['Model', extra.src],
     ['Found by', extra.how + (extra.corrected ? ` (corrected from “${extra.query}”)` : '')]
   ];
   // Values longer than about three lines get "Show all".
-  $('facts').innerHTML = rows.filter(r => r[1]).map(([k, val, html, cls]) => {
+  const dl = rows => rows.filter(r => r[1]).map(([k, val, html, cls]) => {
     const body = html ? val : esc(val);
     const long = String(val).replace(/<[^>]+>/g, '').length > 110;
     const c = [cls, long && 'long'].filter(Boolean).join(' ');
     return `<dt>${k}</dt><dd${c ? ` class="${c}"` : ''}>${long ? `<span class="clamp">${body}</span><button type="button" class="showall" aria-expanded="false">Show all</button>` : body}</dd>`;
   }).join('');
+  $('facts').innerHTML = dl(main);
+  $('facts2').innerHTML = dl(ids);
+  $('moreData').hidden = !$('facts2').innerHTML;
 }
 
 // IUPAC name for the current isotopes. PubChem's name is right for ordinary
@@ -488,6 +497,7 @@ async function show(query, { cid: forcedCid } = {}) {
     setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.'
       : struct.generated ? 'This 3D model was made in your browser. It shows one possible shape of a flexible molecule.' : '');
     try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
+    dispatchEvent(new CustomEvent('molapp:loaded', { detail: { title: $('title').textContent, cid: state.cid } }));
 
     if (res.cids.length > 1) {
       const t = await fetchTitles(res.cids.slice(1, 8)).catch(() => []);
@@ -545,7 +555,7 @@ $('q').addEventListener('input', () => {
   }, 250);
 });
 
-$('facts').addEventListener('click', e => {
+$('info').addEventListener('click', e => {
   const b = e.target.closest('.showall');
   if (!b) return;
   const open = b.parentElement.classList.toggle('open');
@@ -636,7 +646,18 @@ window.molApp = {
   highlight: q => applyHighlight(q),
   load: q => run(q),
   resize: () => { viewer.resize(); viewer.render(); window.Studio?.resize(); },
-  setRenderer
+  setRenderer,
+  setStyle: st => document.querySelector(`[data-style="${st}"]`)?.click(),
+  setView: v => setSview(v),
+  // Read-only view of the current model, for the tools (Measure, Compare,
+  // Ask, Share, Export). Tools register in molApp.tools (see ui.js).
+  current: () => state.model ? {
+    title: $('title').textContent, cid: state.cid, smiles: state.smiles, query: state.extra?.query,
+    atoms: state.atoms, bonds: state.bonds, charge: state.charge, iso: [...state.iso],
+    style: state.style, sview: state.sview, renderer: state.renderer, highlight: $('hl').value,
+    sdf2d: state.sdf2d, viewer
+  } : null,
+  tools: window.molApp?.tools || {}
 };
 
 const fromHash = () => decodeURIComponent(location.hash.slice(1));

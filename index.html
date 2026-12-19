@@ -7,36 +7,42 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
+<a class="skip" href="#stage">Skip to the model</a>
 <header class="bar">
   <h1 class="brand">
     <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
       <path d="M16 3 27.3 9.5v13L16 29 4.7 22.5v-13Z"/>
       <circle class="ring" cx="16" cy="16" r="7" stroke="#d8342b"/>
     </svg>
-    Molecule viewer
+    <span>Molecule viewer</span>
   </h1>
-  <nav class="views" aria-label="Views" data-radio>
-    <button data-view="molecule" class="on">Molecule</button>
-    <button data-view="table">Periodic table</button>
-  </nav>
-  <form id="searchForm" autocomplete="off">
-    <span class="field"><input id="q" type="search" placeholder="Name, IUPAC name, formula, SMILES or CAS, for example citric acid" aria-label="Chemical to show" list="suggestList"></span>
+  <form id="searchForm" autocomplete="off" role="search">
+    <div class="field search">
+      <svg class="lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <input id="q" type="search" placeholder="Name, formula, SMILES or CAS: try caffeine" aria-label="Chemical to show"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+      <ul id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
+    </div>
     <datalist id="suggestList"></datalist>
     <button type="submit" id="go">Show</button>
   </form>
+  <nav class="views" aria-label="Section" data-radio>
+    <button data-view="molecule" class="on">Molecule</button>
+    <button data-view="table">Periodic table</button>
+  </nav>
 </header>
 
 <main class="layout">
-  <section class="stage">
+  <section class="stage" id="stage" tabindex="-1" aria-label="Model">
     <div class="stagebar">
       <div class="seg sview" role="group" aria-label="Structure view" data-radio>
         <button data-sview="3d" class="on" aria-label="3D model">3D</button>
         <button data-sview="skeletal">Skeletal</button>
         <button data-sview="displayed">Displayed</button>
-        <button data-sview="condensed">Condensed</button>
+        <button data-sview="condensed" aria-label="Condensed (semi-structural)">Condensed</button>
       </div>
       <details class="gear" id="settings">
         <summary aria-label="Display settings" title="Display settings">
@@ -69,19 +75,33 @@
         <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
         <button type="button" id="resetBtn" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
       </div>
+      <div class="dock">
+        <div class="seg styles only3d" role="group" aria-label="Model style" data-radio>
+          <button data-style="ballstick" class="on">Ball and stick</button>
+          <button data-style="glass">Glass</button>
+          <button data-style="stick">Sticks</button>
+          <button data-style="sphere">Space-filling</button>
+          <button data-style="line">Wireframe</button>
+        </div>
+        <div class="toolset" role="toolbar" aria-label="Tools">
+          <button type="button" data-tool="measure" aria-label="Measure" aria-pressed="false" title="Click 2 atoms for a distance, 3 for an angle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2m1-5 2 2m1-5 2 2"/></svg><span>Measure</span></button>
+          <button type="button" data-tool="compare" aria-label="Compare" aria-pressed="false" title="Show 2 molecules side by side">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="16" rx="1"/><rect x="13.5" y="4" width="7.5" height="16" rx="1"/></svg><span>Compare</span></button>
+          <button type="button" data-tool="ask" aria-label="Ask" aria-pressed="false" title="Ask about this molecule">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9.5 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.7-.9 1.3"/><path d="M12 14.6v.1"/></svg><span>Ask</span></button>
+          <button type="button" data-tool="share" aria-label="Share" title="Copy a link to this exact view">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Share</span></button>
+          <button type="button" data-tool="export" aria-label="Export" title="Save as PNG, SDF or MOL">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5"/><path d="M4 17v3h16v-3"/></svg><span>Export</span></button>
+        </div>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </div>
     <div class="only3d">
-    <div class="tools">
-      <div class="seg" role="group" aria-label="Model style" data-radio>
-        <button data-style="ballstick" class="on">Ball and stick</button>
-        <button data-style="glass">Glass</button>
-        <button data-style="stick">Sticks</button>
-        <button data-style="sphere">Space-filling</button>
-        <button data-style="line">Wireframe</button>
-      </div>
-    </div>
     <form id="hlForm" class="hl" autocomplete="off">
-      <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
+      <label class="hl-label" for="hl">Highlight</label>
+      <span class="field"><input id="hl" type="search" placeholder="bonds, hydrogen bonds, C=O, nitrogen…"></span>
       <button type="submit">Highlight</button>
       <button type="button" id="hlClear">Clear</button>
     </form>
@@ -92,7 +112,12 @@
 
   <aside class="info" id="info">
     <h2 id="title">No molecule loaded</h2>
+    <p id="readout" class="readout"></p>
     <dl id="facts"></dl>
+    <details class="more-data" id="moreData" hidden>
+      <summary>Identifiers and source</summary>
+      <dl id="facts2"></dl>
+    </details>
     <h3>Atoms</h3>
     <div id="legend" class="legend"></div>
     <h3>Bonds</h3>
@@ -126,7 +151,7 @@
 <script src="highlight.js?v=16"></script>
 <script src="isotopes.js?v=16"></script>
 <script src="struct2d.js?v=5"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 <script src="atom-view.js?v=2"></script>
 <script src="ptable.js?v=17"></script>
 <script type="importmap">
@@ -136,6 +161,6 @@
 } }
 </script>
 <script type="module" src="studio.js?v=21"></script>
-<script src="ui.js?v=21"></script>
+<script src="ui.js?v=22"></script>
 </body>
 </html>
