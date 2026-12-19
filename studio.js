@@ -11,7 +11,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 const host = document.getElementById('studio');
-const BG = 0x0a2540;
+// Stage colour comes from the theme (--stage in style.css / themes.css).
+const cssStage = () => getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#0a2540';
+const BG = new THREE.Color(cssStage());
 
 // Van der Waals radii (Å, Bondi); fallback 1.8.
 const VDW = { H: 1.2, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98, Na: 2.27, K: 2.75, Li: 1.82, Mg: 1.73, Si: 2.1, B: 1.92, Se: 1.9 };
@@ -48,7 +50,7 @@ tip.hidden = true;
 host.appendChild(tip);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(BG);   // colour-managed, so it matches the page
+scene.background = BG.clone();   // colour-managed, so it matches the page
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.85;
@@ -70,7 +72,8 @@ key.shadow.normalBias = 0.02;
 scene.add(key, key.target);
 const rim = new THREE.DirectionalLight(0x9fd8ff, 0.9);
 scene.add(rim);
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x0a2540, 0.35));
+const hemi = new THREE.HemisphereLight(0xdfefff, BG.clone(), 0.35);
+scene.add(hemi);
 
 // Shadow catcher under the molecule (invisible apart from the shadow).
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32 }));
@@ -406,6 +409,15 @@ window.Studio = {
   spin: on => { controls.autoRotate = !!on; dirty = true; },
   show: on => { host.hidden = !on; if (on) { resize(); dirty = true; } },
   resize,
+  // Theme change: new stage colour for the clear colour, background and ground light.
+  setBackground(css) {
+    const c = new THREE.Color(css || cssStage());
+    renderer.setClearColor(c, 1);
+    scene.background = c;
+    hemi.groundColor.copy(c);
+    dirty = true;
+  },
   _debug: () => ({ aspect: camera.aspect, dist: camera.position.length(), w: host.clientWidth, h: host.clientHeight, r: lastRadius, userMoved })
 };
+addEventListener('themechange', e => window.Studio.setBackground(e.detail?.stage));
 window.dispatchEvent(new Event('studio-ready'));

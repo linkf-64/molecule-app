@@ -6,15 +6,24 @@
 <title>Molecule viewer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=29">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=DM+Sans:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;700&family=Archivo+Black&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="themes.css?v=5">
+<script>
+// Apply the saved theme (or ?theme=…) before the first paint, so the 3D
+// renderers start with the right stage colour. themes.js builds the picker.
+try {
+  const t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('mv-theme');
+  if (t && t !== 'bench') document.documentElement.dataset.theme = t;
+} catch {}
+</script>
 </head>
 <body>
 <header class="bar">
   <h1 class="brand">
-    <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+    <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
       <path d="M16 3 27.3 9.5v13L16 29 4.7 22.5v-13Z"/>
-      <circle class="ring" cx="16" cy="16" r="7" stroke="#d8342b"/>
+      <circle class="ring" cx="16" cy="16" r="7"/>
     </svg>
     Molecule viewer
   </h1>
@@ -126,7 +135,7 @@
 <script src="highlight.js?v=16"></script>
 <script src="isotopes.js?v=16"></script>
 <script src="struct2d.js?v=5"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=25"></script>
 <script src="atom-view.js?v=2"></script>
 <script src="ptable.js?v=17"></script>
 <script type="importmap">
@@ -135,7 +144,8 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="studio.js?v=21"></script>
+<script type="module" src="studio.js?v=22"></script>
 <script src="ui.js?v=21"></script>
+<script src="themes.js?v=3"></script>
 </body>
 </html>

@@ -2,7 +2,10 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: '#0a2540', antialias: true });
+const stageColor = () => getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#0a2540';
+const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: stageColor(), antialias: true });
+// Theme change (themes.js): repaint the Classic renderer background.
+addEventListener('themechange', e => { viewer.setBackgroundColor(e.detail?.stage || stageColor()); viewer.render(); });
 const state = {
   style: 'ballstick', labels: false, hydrogens: true, spin: false, loading: 0,
   renderer: 'studio', molKey: '', // renderer: 'classic' (3Dmol.js) or 'studio' (Three.js, studio.js)
@@ -273,7 +276,7 @@ function renderFacts(f, extra) {
   const rows = [
     ['IUPAC name', iupacName(f), true],
     ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
-    ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true],
+    ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true, 'formula'],
     ['PubChem molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
     ['Molar mass with isotopes', isoMassText(), true],
