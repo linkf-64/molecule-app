@@ -100,4 +100,13 @@ assert.equal(S.statusText(2, 'C', 'Si'), 'Swapped atom 3: C → Si. Building the
 assert.equal(S.bannerText(2, 'C'), 'Choose the new element for atom 3, carbon (C)');
 assert.equal(S.parseMolfile('not a molfile'), null);
 
+// Warning before the swap loses stereo or isotope labels (Geeps QA, 20 December 2026).
+assert.equal(S.lossNote(0, 0), '');
+assert.equal(S.lossNote(1, 0), 'Warning: the new model does not keep its 1 stereo label (R/S, E/Z). Its stereo can be different.');
+assert.equal(S.lossNote(0, 2), 'Warning: the new model does not keep the isotope choice on 2 atoms. It starts with natural isotopes.');
+assert.equal(S.lossNote(3, 1), 'Warning: the new model does not keep its 3 stereo labels (R/S, E/Z) or the isotope choice on 1 atom. It starts with natural isotopes.');
+assert.equal(S.stereoCount({ centres: [{ descriptor: 'R' }, { descriptor: 'S' }], bonds: [{ descriptor: 'E' }, { descriptor: '?' }] }), 3);
+assert.equal(S.stereoCount(null), 0);
+assert.equal(S.stereoCount({ centres: [], bonds: [], note: 'Model too large for stereo analysis.' }), 0);
+
 console.log('swap: all tests passed');

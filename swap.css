@@ -20,3 +20,5 @@
 .swap-banner strong{font:600 17px/1.3 var(--title-font,var(--sans));color:var(--ink)}
 .swap-msg{font:13px/1.4 var(--sans);color:var(--muted)}
 .swap-msg.err{color:var(--err-ink)}
+.swap-msg.swap-warn{color:var(--ink);font-weight:500}
+.swap-msg.swap-warn[hidden]{display:none}

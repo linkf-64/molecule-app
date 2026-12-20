@@ -204,7 +204,22 @@ function swapAtom(mol, index, to) {
 const statusText = (index, from, to) => `Swapped atom ${index + 1}: ${from} → ${to}. Building the new model…`;
 const bannerText = (index, elem) => `Choose the new element for atom ${index + 1}, ${nameOf(elem).toLowerCase()} (${elem})`;
 
-const api = { VALENCE, valences, parseMolfile, writeSmiles, swapAtom, statusText, bannerText, nameOf };
+// Warning before the swap: the new structure is a SMILES without stereo marks
+// and without isotope labels, so R/S, E/Z and isotope choices are lost.
+// stereo: number of R/S and E/Z labels in the current model; iso: atoms with an isotope choice.
+function lossNote(stereo, iso) {
+  const lost = [];
+  if (stereo > 0) lost.push(`its ${stereo} stereo ${stereo === 1 ? 'label' : 'labels'} (R/S, E/Z)`);
+  if (iso > 0) lost.push(`the isotope choice on ${iso} ${iso === 1 ? 'atom' : 'atoms'}`);
+  if (!lost.length) return '';
+  return `Warning: the new model does not keep ${lost.join(' or ')}. ` +
+    (iso > 0 ? 'It starts with natural isotopes.' : 'Its stereo can be different.');
+}
+// Count of R/S and E/Z descriptors in a StereoMath.analyse result.
+const stereoCount = res => [...(res?.centres || []), ...(res?.bonds || [])]
+  .filter(x => /^[RSEZ]$/i.test(x.descriptor || '')).length;
+
+const api = { VALENCE, valences, parseMolfile, writeSmiles, swapAtom, statusText, bannerText, nameOf, lossNote, stereoCount };
 root.SwapCore = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 
@@ -246,7 +261,8 @@ function init() {
   banner.hidden = true;
   banner.setAttribute('role', 'region');
   banner.setAttribute('aria-label', 'Atom swap');
-  banner.innerHTML = `<div><strong id="swapTitle"></strong><span id="swapMsg" class="swap-msg" role="status" aria-live="polite"></span></div>
+  banner.innerHTML = `<div><strong id="swapTitle"></strong><span id="swapMsg" class="swap-msg" role="status" aria-live="polite"></span>
+    <span id="swapWarn" class="swap-msg swap-warn" hidden></span></div>
     <button type="button" id="swapCancel">Cancel</button>`;
   const tv = $('tableView');
   tv.insertBefore(banner, tv.querySelector('.ptkey') || tv.firstChild);
@@ -324,6 +340,13 @@ function startPick(atom) {
   pick = { index: atom.index, elem: normSym(atom.elem), mol };
   $('swapTitle').textContent = bannerText(atom.index, pick.elem);
   $('swapMsg').textContent = 'Click an element, or press Escape to cancel.';
+  const cur = app().current();
+  let stereo = 0;
+  try { stereo = window.StereoMath ? stereoCount(StereoMath.analyse(cur.atoms, cur.bonds, { iso: cur.iso })) : 0; }
+  catch { stereo = 0; }
+  const warn = lossNote(stereo, cur.iso?.size || 0);
+  $('swapWarn').textContent = warn;
+  $('swapWarn').hidden = !warn;
   banner.hidden = false;
   window.ptPick = sym => choose(sym);
   document.querySelector('[data-view="table"]').click();
