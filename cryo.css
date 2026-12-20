@@ -246,10 +246,10 @@ html[data-vt-kind=view]::view-transition-old(*),html[data-vt-kind=view]::view-tr
 /* Phone: the header is 3 rows tall, so it scrolls away instead of covering the stage. */
 @media (max-width:640px){
   [data-theme=cryo] .bar{position:relative}
-  /* Model styles: one row that scrolls sideways (no second row). */
-  [data-theme=cryo] .tools .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
-  [data-theme=cryo] .tools .seg::-webkit-scrollbar{display:none}
-  [data-theme=cryo] .tools .seg button{flex:none}
+  /* Model styles: wrap onto a second row. A sideways scroll hid Wireframe and cut Space-filling at 360-390 px. */
+  [data-theme=cryo] .tools .seg{flex-wrap:wrap;max-width:100%}
+  [data-theme=cryo] .tools .seg[data-radio]{width:100%}
+  [data-theme=cryo] .tools .seg[data-radio] button{flex:1 1 auto}
   /* Highlight row: field, Highlight and Clear on one line. */
   [data-theme=cryo] .hl{flex-wrap:nowrap}
   [data-theme=cryo] .hl .field{flex:1 1 0}
