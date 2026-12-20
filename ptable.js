@@ -59,6 +59,7 @@ function renderCard() {
   const n = (window.molApp?.counts() ?? {})[e.symbol] || 0;
   const cpk = cpkColor(e.symbol);
   const rows = [
+    ...(n ? [['In molecule', `${n} ${n === 1 ? 'atom' : 'atoms'} in ${esc(window.molApp.title())}`]] : []),
     ['Atomic number', e.z],
     ['Atomic weight', e.weight != null ? `${e.weight} u` : `[${e.massNumber}] (most stable isotope)`],
     ['Category', cap(e.category)],

@@ -264,7 +264,8 @@ function drawBonds() {
 function describeAtom(atom) {
   const nb = state.bonds.filter(bd => bd.a === atom.index || bd.b === atom.index)
     .map(bd => { const o = state.byIndex.get(bd.a === atom.index ? bd.b : bd.a); return o.elem + (bd.deloc ? '⋯' : { 1: '-', 2: '=', 3: '≡', 4: ':' }[bd.order] || '-'); });
-  return `${ELEMENT_NAMES[atom.elem] || atom.elem} · bonds ${nb.join(' ') || 'none'}`;
+  const en = window.ElementContext?.hoverNote(atom.elem);   // element-context.js: "EN 3.04"
+  return `${ELEMENT_NAMES[atom.elem] || atom.elem} · bonds ${nb.join(' ') || 'none'}${en ? ' · ' + en : ''}`;
 }
 
 const useStudio = () => state.renderer === 'studio' && window.Studio;
