@@ -93,7 +93,7 @@ function init() {
 
   btn.addEventListener('click', () => setOn(!on));
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !on) return;
+    if (e.key !== 'Escape' || !on || e.defaultPrevented) return;
     if (sel.length) setSel([]); else setOn(false);
   });
   addEventListener('molecule-loaded', () => setSel([]));
