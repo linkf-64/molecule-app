@@ -149,4 +149,48 @@ function parseMolBlock(sdf) {
   return { atoms, bonds };
 }
 
-if (typeof module !== 'undefined') module.exports = { modelQuality, relaxGeometry, idealLength, parseMolBlock };
+// First camera direction with few overlapping atom symbols.
+// points: [{x, y, z}] atom centres (the atoms that show a symbol). def: the
+// default direction (unit vector from the molecule to the camera). Tries
+// directions spread over the sphere (not near straight up or down, where the
+// orbit controls turn badly) and counts how much the symbols overlap on the
+// screen plane: pairs nearer than minGap Å after projection. Atoms stay where
+// they are; only the camera moves. Ties go to the direction nearest def.
+// Returns { dir: [x, y, z], score, defScore }.
+function viewDirection(points, def = [0, 0.243, 0.970], { minGap = 1.1, samples = 240 } = {}) {
+  const n = points.length;
+  const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  def = norm(def);
+  const score = d => {
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      const p = points[i];
+      for (let j = i + 1; j < n; j++) {
+        const q = points[j];
+        const dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
+        const along = dx * d[0] + dy * d[1] + dz * d[2];
+        const g2 = dx * dx + dy * dy + dz * dz - along * along;
+        if (g2 < minGap * minGap) { const t = minGap - Math.sqrt(Math.max(g2, 0)); s += t * t; }
+      }
+    }
+    return s;
+  };
+  const defScore = score(def);
+  if (n < 3 || n > 700 || defScore === 0) return { dir: def, score: defScore, defScore };
+  // Fewer samples for large molecules: the cost is samples × n².
+  const k = n > 250 ? Math.max(40, Math.round(samples * 250 * 250 / (n * n))) : samples;
+  let best = def, bestCost = defScore;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < k; i++) {
+    const y = 1 - (2 * (i + 0.5)) / k;
+    if (Math.abs(y) > 0.8) continue;
+    const r = Math.sqrt(1 - y * y), a = i * golden;
+    const d = [Math.cos(a) * r, y, Math.sin(a) * r];
+    // A small cost for distance from the default view decides near-ties.
+    const cost = score(d) + 0.02 * (1 - (d[0] * def[0] + d[1] * def[1] + d[2] * def[2]));
+    if (cost < bestCost) { bestCost = cost; best = d; }
+  }
+  return { dir: best, score: score(best), defScore };
+}
+
+if (typeof module !== 'undefined') module.exports = { modelQuality, relaxGeometry, idealLength, parseMolBlock, viewDirection };

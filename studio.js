@@ -370,7 +370,15 @@ function draw(s) {
   // space-filling spheres too (M4 QA: NaCl clipped after Glass → Reset view).
   const grew = Math.abs(radius - lastRadius) > 1e-3;
   lastRadius = radius;
-  if (fitted !== s.key) { fitted = s.key; fit(radius); }
+  if (fitted !== s.key) {
+    fitted = s.key;
+    // First view of a new molecule: the direction with the fewest overlapping
+    // symbols (WORK LIST #3, citric acid). Reset view goes back to it.
+    homeDir = DEFAULT_DIR.clone();
+    const vd = globalThis.viewDirection?.(s.atoms.filter(visible).map(a => pos.get(a.index).clone().sub(center)), DEFAULT_DIR.toArray());
+    if (vd) homeDir.fromArray(vd.dir).normalize();
+    fit(radius);
+  }
   // Style change (for example ball and stick → Glass) before the user zoomed,
   // panned or rotated: fit the new size, keep the direction (and any Spin angle).
   // After a manual change, keep the user's view (M4 QA: Na⁺ clipped on Glass).
@@ -379,6 +387,8 @@ function draw(s) {
 }
 
 let lastRadius = 5, userMoved = false, fitPts = [];
+const DEFAULT_DIR = new THREE.Vector3(0, 0.25, 1).normalize();
+let homeDir = DEFAULT_DIR.clone();
 const FIT_MARGIN = 1.12;
 // Camera distance that fits every atom surface into the view from direction
 // dir (unit vector from the target to the camera). Falls back to the sphere.
@@ -405,7 +415,7 @@ function fit(radius = lastRadius, { keepDirection = false } = {}) {
   // Keep a margin around the outer spheres (FIT_MARGIN × the bounding sphere).
   controls.target.set(0, 0, 0);
   const dir = keepDirection && camera.position.lengthSq() > 1e-9
-    ? camera.position.clone().normalize() : new THREE.Vector3(0, 0.25, 1).normalize();
+    ? camera.position.clone().normalize() : homeDir.clone();
   const dist = fitDistance(dir, vf, hf, radius);
   camera.position.copy(dir).multiplyScalar(dist);
   camera.near = dist / 100; camera.far = dist * 10;
