@@ -1,7 +1,8 @@
 // UI motion for the lab theme. Only presentation: no app state lives here.
 //
 // 1. Radio groups (.views, .seg[data-radio]) get a marker that slides to the
-//    selected button. app.js and ptable.js only toggle the "on" class.
+//    selected button and set aria-pressed. app.js and ptable.js only toggle
+//    the "on" class.
 // 2. Buttons show an expanding "electron shell" from the press point.
 // 3. When the periodic table opens, tiles fall into place by atomic number.
 // All of it is off when the user prefers reduced motion (style.css).
@@ -15,6 +16,8 @@ function attachMarker(group) {
   marker.setAttribute('aria-hidden', 'true');
   group.prepend(marker);
   const place = () => {
+    // Screen readers: the selected button of the group reads as "pressed".
+    group.querySelectorAll(':scope > button').forEach(b => b.setAttribute('aria-pressed', String(b.classList.contains('on'))));
     const on = group.querySelector(':scope > button.on');
     if (!on || !on.offsetWidth) { marker.style.opacity = '0'; return; }
     marker.style.opacity = '1';

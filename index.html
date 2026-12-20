@@ -76,7 +76,7 @@
           </div>
           <input id="shareLink" class="sharelink" type="text" readonly aria-label="Link to this view" hidden>
           <h4>Offline</h4>
-          <p class="hint"><span id="savedLine">Saved molecules: 0</span> · <button type="button" id="savedClear" class="linkbtn">Clear</button></p>
+          <p class="hint"><span id="savedLine">Saved molecules: 0</span> · <button type="button" id="savedClear" class="linkbtn" aria-label="Clear saved molecules">Clear</button></p>
           <h4>Mouse and touch</h4>
           <p class="hint">Drag to rotate. Scroll or pinch to zoom. Right-drag or two-finger drag to move. Double-click an atom to centre it.</p>
         </div>
@@ -112,7 +112,7 @@
     <form id="hlForm" class="hl" autocomplete="off">
       <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
       <button type="submit">Highlight</button>
-      <button type="button" id="hlClear">Clear</button>
+      <button type="button" id="hlClear" aria-label="Clear highlight">Clear</button>
     </form>
     <div id="hlResult" class="hlresult" aria-live="polite"></div>
     </div>
@@ -156,7 +156,7 @@
 <script src="highlight.js?v=18"></script>
 <script src="isotopes.js?v=17"></script>
 <script src="struct2d.js?v=7"></script>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 <script src="atom-view.js?v=2"></script>
 <script src="ptable.js?v=19"></script>
 <script type="importmap">
@@ -172,7 +172,7 @@
 <script src="stereo.js?v=3"></script>
 <script src="share.js?v=6"></script>
 <script src="history.js?v=1"></script>
-<script src="ui.js?v=23"></script>
+<script src="ui.js?v=24"></script>
 <script src="filedrop.js?v=2"></script>
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

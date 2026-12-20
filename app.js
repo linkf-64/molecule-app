@@ -403,7 +403,7 @@ function renderLegend() {
     (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
   $('legend').innerHTML = order.map(e => {
     const c = cpkColor(e);
-    return `<button class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${luminance(c) > 150 ? '#000' : '#fff'}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
+    return `<button aria-pressed="false" class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${luminance(c) > 150 ? '#000' : '#fff'}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
   }).join('');
 
   // Delocalised bonds count once, as "Delocalised", not as single + double.
@@ -413,12 +413,12 @@ function renderLegend() {
   $('bondLegend').classList.toggle('typed', state.bondColors);
   $('bondLegend').innerHTML = [1, 2, 3, 4, 'deloc'].filter(o => bc[o]).map(o => {
     if (o === 'deloc') {
-      return `<button class="chip deloc" data-hl="delocalised bonds" title="Equal bonds: the electrons are shared over the group (resonance)"><span class="bline aro"${sw('deloc')}><i></i><i></i></span>Delocalised × ${bc[o]}</button>`
+      return `<button aria-pressed="false" class="chip deloc" data-hl="delocalised bonds" title="Equal bonds: the electrons are shared over the group (resonance)"><span class="bline aro"${sw('deloc')}><i></i><i></i></span>Delocalised × ${bc[o]}</button>`
         + '<span class="tip bnote">equal bonds, shared electrons (resonance)</span>';
     }
     const name = BOND_NAMES[o];
     const lines = o === 4 ? 2 : o;
-    return `<button class="chip" data-hl="${name} bonds"><span class="bline${o === 4 ? ' aro' : ''}"${sw(BOND_NAMES[o])}>${'<i></i>'.repeat(lines)}</span>${name[0].toUpperCase() + name.slice(1)} × ${bc[o]}</button>`;
+    return `<button aria-pressed="false" class="chip" data-hl="${name} bonds"><span class="bline${o === 4 ? ' aro' : ''}"${sw(BOND_NAMES[o])}>${'<i></i>'.repeat(lines)}</span>${name[0].toUpperCase() + name.slice(1)} × ${bc[o]}</button>`;
   }).join('') || '<span class="tip">No bonds</span>';
 }
 
@@ -609,7 +609,11 @@ function delocResult(r) {
 
 function markChips() {
   const q = $('hl').value.toLowerCase();
-  document.querySelectorAll('.chip[data-hl]').forEach(c => c.classList.toggle('on', !!q && q.split(',').map(s => s.trim()).includes(c.dataset.hl.toLowerCase())));
+  document.querySelectorAll('.chip[data-hl]').forEach(c => {
+    const on = !!q && q.split(',').map(s => s.trim()).includes(c.dataset.hl.toLowerCase());
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-pressed', String(on));
+  });
 }
 
 // ---------- load ----------
