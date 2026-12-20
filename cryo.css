@@ -25,8 +25,8 @@
   --select:#1476c6; --select-dk:#0f64aa; --on-select:#ffffff;
   --nitrogen:#1476c6; --nitrogen-lt:#4aa8f5; --oxygen:#1476c6; --oxygen-dk:#0f64aa;
   --ice:#4aa8f5;
-  --sans:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
-  --title-font:"Sora","Inter",sans-serif;
+  --sans:"Lexend",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  --title-font:"Exo 2","Lexend",sans-serif;
   --r:8px; --pill:8px;
   --sheet-2d:#ffffff;
   --lift:0 1px 2px #0c21360d,0 8px 24px -12px #1e64a440;
@@ -34,7 +34,10 @@
 [data-theme=cryo] body{background:#fff;letter-spacing:-.005em}
 /* Header: white glass over the page, one ice-blue hairline. */
 [data-theme=cryo] .bar{background:#ffffffeb;border-bottom:1px solid var(--rule);box-shadow:0 1px 0 #fff inset}
-[data-theme=cryo] .brand{font:600 18px/1 var(--title-font);letter-spacing:-.02em}
+[data-theme=cryo] .brand{font:600 19px/1 var(--title-font);letter-spacing:-.01em}
+/* Orbital logo (Link's choice, 20 Dec 2026): second orbit and electron in light blue. */
+.brand svg .acc{stroke:var(--ice,#5db7fb)}
+.brand svg .dot.acc{fill:var(--ice,#5db7fb)}
 [data-theme=cryo] .brand .ring{stroke:var(--ice)}
 [data-theme=cryo] #q,[data-theme=cryo] #hl,[data-theme=cryo] .gear summary{background:#fff;box-shadow:var(--lift)}
 [data-theme=cryo] .field::after{background:linear-gradient(90deg,#4aa8f5,#bfe5ff)}

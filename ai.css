@@ -48,3 +48,4 @@
 }
 #aiPanel { scroll-margin-bottom:68px }
 #aiPanel :disabled { opacity:.6; cursor:default }
+#aiPanel .ai-row > strong { font-family:var(--title-font) }

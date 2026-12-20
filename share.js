@@ -241,7 +241,7 @@ async function png2d() {
   // Condensed view: text only; draw the lines of the sheet.
   const lines = [...flat.querySelectorAll('.sheet .cond, .sheet .sub')].map(el => ({ text: el.textContent, big: el.classList.contains('cond') }));
   if (!lines.length) throw new Error('The 2D view is not ready.');
-  const font = big => big ? `600 ${40 * scale}px Inter, system-ui, sans-serif` : `${15 * scale}px Inter, system-ui, sans-serif`;
+  const font = big => big ? `600 ${40 * scale}px "Exo 2", Lexend, system-ui, sans-serif` : `${15 * scale}px Lexend, system-ui, sans-serif`;
   const meas = document.createElement('canvas').getContext('2d');
   let w = 0;
   for (const l of lines) { meas.font = font(l.big); w = Math.max(w, meas.measureText(l.text).width); }

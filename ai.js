@@ -293,12 +293,6 @@ function installAskPanel() {
         answer.scrollTop = 0;
         refresh();
         panel.scrollIntoView({block: 'nearest'});
-        // The optional design trial button floats above the mobile footer.
-        const trial = document.querySelector('.trial-toggle');
-        if (trial && window.innerWidth <= 900) {
-          const overlap = panel.getBoundingClientRect().bottom - trial.getBoundingClientRect().top;
-          if (overlap > 0) window.scrollBy(0, overlap + 8);
-        }
       }
     }
   };
