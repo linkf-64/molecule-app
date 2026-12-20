@@ -7,8 +7,12 @@
 // iso: atomIndex:massNumber pairs; "iso=-" means all atoms natural.
 // app.js loads the molecule from the part before "?". After the molecule
 // loads (molecule-loaded event), this file applies the other values once.
-// The pure functions (parseHash, formatHash, firstMolRecord, fileBase) are
-// exported for Node tests (tests/share.test.mjs).
+// SDF/MOL export keeps the original record when there is one (a PubChem load
+// or an opened .sdf/.mol file). Else (an opened .mol2, .xyz or .pdb file) it
+// writes a V2000 molfile from the current atoms, bonds, charges and isotopes.
+// The pure functions (parseHash, formatHash, firstMolRecord, fileBase,
+// writeMolfile, molfileLimit) are exported for Node tests (tests/share.test.mjs,
+// tests/filedrop.test.mjs).
 (function (root) {
 'use strict';
 const VIEWS = ['3d', 'skeletal', 'displayed', 'condensed'];
@@ -85,7 +89,54 @@ function fileBase(title) {
   return s || 'molecule';
 }
 
-const core = { parseHash, formatHash, firstMolRecord, fileBase, VIEWS, STYLES, RENDERERS, DEFAULTS };
+// A V2000 molfile holds at most 999 atoms and 999 bonds. null if it fits, else why not.
+function molfileLimit(atoms, bonds) {
+  const na = atoms?.length || 0, nb = bonds?.length || 0;
+  if (!na) return 'There are no atoms to export.';
+  if (na > 999 || nb > 999) {
+    const what = na > 999 ? `${na.toLocaleString('en')} atoms` : `${nb.toLocaleString('en')} bonds`;
+    return `SDF and MOL export is not available for this structure: it has ${what}, and a V2000 molfile holds at most 999.`;
+  }
+  return null;
+}
+
+// Comment line (line 3) of a molfile written from distance bonds.
+const GUESSED_COMMENT = 'Bond orders are guessed from distances: all bonds are written as single.';
+
+// V2000 molfile from atoms [{index, elem, x, y, z}] and bonds [{a, b, order}]
+// (a, b: atom index; order 1, 2, 3 or 4 = aromatic). charge, iso: Map atom
+// index -> formal charge / mass number. Lines 1 and 3: title and comment.
+function writeMolfile({ atoms, bonds = [], charge, iso, title = '', comment = '', date = new Date() }) {
+  const i3 = n => String(n).padStart(3);
+  const f10 = v => (Number.isFinite(+v) ? +v : 0).toFixed(4).padStart(10);
+  const line = t => String(t || '').replace(/[\r\n]+/g, ' ').slice(0, 80);
+  const pos = new Map(atoms.map((a, k) => [a.index ?? k, k + 1]));
+  const two = n => String(n).padStart(2, '0');
+  const d = date instanceof Date && !isNaN(date) ? date : new Date(0);
+  const stamp = two(d.getMonth() + 1) + two(d.getDate()) + two(d.getFullYear() % 100) + two(d.getHours()) + two(d.getMinutes());
+  const dim = atoms.some(a => Math.abs(+a.z || 0) > 1e-4) ? '3D' : '2D';
+  const out = [line(title), '  MolView ' + stamp + dim, line(comment)];
+  out.push(`${i3(atoms.length)}${i3(bonds.length)}  0  0  0  0  0  0  0  0999 V2000`);
+  for (const a of atoms) out.push(`${f10(a.x)}${f10(a.y)}${f10(a.z)} ${String(a.elem || 'C').slice(0, 3).padEnd(3)} 0${'  0'.repeat(11)}`);
+  for (const b of bonds) {
+    const t = [1, 2, 3, 4].includes(b.order) ? b.order : b.order === 1.5 ? 4 : 1;
+    out.push(`${i3(pos.get(b.a))}${i3(pos.get(b.b))}${i3(t)}  0  0  0  0`);
+  }
+  const prop = (tag, map) => {
+    const list = [...(map || [])].filter(([i, v]) => pos.has(i) && Number.isInteger(+v) && +v !== 0)
+      .map(([i, v]) => [pos.get(i), +v]).sort((p, q) => p[0] - q[0]);
+    for (let k = 0; k < list.length; k += 8) {
+      const part = list.slice(k, k + 8);
+      out.push(`M  ${tag}${i3(part.length)}` + part.map(([i, v]) => ` ${i3(i)} ${i3(v)}`).join(''));
+    }
+  };
+  prop('CHG', charge);
+  prop('ISO', iso);
+  out.push('M  END');
+  return out.join('\n') + '\n';
+}
+
+const core = { parseHash, formatHash, firstMolRecord, fileBase, writeMolfile, molfileLimit, GUESSED_COMMENT, VIEWS, STYLES, RENDERERS, DEFAULTS };
 root.MolShare = core;
 if (typeof module !== 'undefined' && module.exports) module.exports = core;
 if (typeof document === 'undefined') return;
@@ -210,12 +261,12 @@ async function png3d() {
   if (c.renderer === 'studio' && window.Studio?.snapshot) src = window.Studio.snapshot('image/png');
   else {
     const cv = m.canvas();
-    if (!cv) throw new Error('No 3D canvas.');
+    if (!cv) throw new Error('the 3D view is not ready yet. Try again in a moment.');
     m.render();               // 3Dmol: render and read in the same task
     src = cv.toDataURL('image/png');
   }
   const img = await loadImg(src);
-  if (blankCanvas(img)) throw new Error('The 3D frame came back blank.');
+  if (blankCanvas(img)) throw new Error('the browser gave back a blank 3D frame. Rotate the model a little and try again.');
   return toPng(onWhite(img, img.naturalWidth, img.naturalHeight));
 }
 
@@ -240,7 +291,9 @@ async function png2d() {
   }
   // Condensed view: text only; draw the lines of the sheet.
   const lines = [...flat.querySelectorAll('.sheet .cond, .sheet .sub')].map(el => ({ text: el.textContent, big: el.classList.contains('cond') }));
-  if (!lines.length) throw new Error('The 2D view is not ready.');
+  if (!lines.length) throw new Error(app().current().local
+    ? 'this file has no 2D drawing, so there is no 2D view to save. Switch to 3D to save a PNG of the model.'
+    : 'the 2D view is not ready yet. Try again in a moment.');
   const font = big => big ? `600 ${40 * scale}px "Exo 2", Lexend, system-ui, sans-serif` : `${15 * scale}px Lexend, system-ui, sans-serif`;
   const meas = document.createElement('canvas').getContext('2d');
   let w = 0;
@@ -266,25 +319,41 @@ async function exportPng() {
   if (!c?.loaded) return status('Load a molecule first.', true);
   try {
     const flat = c.sview !== '3d';
+    if (flat && !document.querySelector('#flat .sheet')) throw new Error(c.local
+      ? 'this file has no 2D drawing, so there is no 2D view to save. Switch to 3D to save a PNG of the model.'
+      : 'the 2D view is not ready yet. Try again in a moment.');
     const blob = await (flat ? png2d() : png3d());
-    if (!blob) throw new Error('Could not make the PNG.');
+    if (!blob) throw new Error('the browser could not make the PNG file.');
     const name = `${fileBase(c.title)}${flat ? '-' + c.sview : ''}.png`;
     download(name, blob);
     status(`Saved ${name}.`);
   } catch (e) {
-    status('Could not export the image: ' + (e.message || 'unknown error'), true);
+    status('Could not save the image: ' + (e.message || 'the browser gave no reason.'), true);
   }
+}
+
+// SDF/MOL text of the current molecule: the original record, or a molfile
+// written from the current atoms. Returns { text, written } or { why }.
+function structureText(kind) {
+  const m = app(), c = m.current();
+  const sdf = m.sdf();
+  const orig = sdf ? (kind === 'mol' ? firstMolRecord(sdf) : sdf) : null;
+  if (orig) return { text: orig, written: false };
+  const why = molfileLimit(c.atoms, c.bonds);
+  if (why) return { why };
+  const comment = c.bondsGuessed ? GUESSED_COMMENT : `Written by Molecule viewer from ${c.src || c.title || 'the current structure'}.`;
+  const mol = writeMolfile({ atoms: c.atoms, bonds: c.bonds, charge: c.charge, iso: c.iso, title: c.title, comment });
+  return { text: kind === 'mol' ? mol : mol + '$$$$\n', written: true, guessed: !!c.bondsGuessed };
 }
 
 function exportText(kind) {
   const m = app(), c = m?.current();
   if (!c?.loaded) return status('Load a molecule first.', true);
-  const sdf = m.sdf();
-  const text = kind === 'mol' ? firstMolRecord(sdf) : sdf;
-  if (!text) return status('No structure record to export.', true);
+  const r = structureText(kind);
+  if (r.why) return status(r.why, true);
   const name = `${fileBase(c.title)}.${kind}`;
-  download(name, new Blob([text], { type: 'chemical/x-mdl-' + (kind === 'mol' ? 'molfile' : 'sdfile') }));
-  status(`Saved ${name}.`);
+  download(name, new Blob([r.text], { type: 'chemical/x-mdl-' + (kind === 'mol' ? 'molfile' : 'sdfile') }));
+  status(`Saved ${name}.` + (r.guessed ? ' Its bond orders are guessed from distances, so all bonds in it are single.' : ''));
 }
 
 function wire() {
