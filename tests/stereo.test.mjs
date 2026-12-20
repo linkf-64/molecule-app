@@ -164,5 +164,32 @@ for (const [cid, name, ok] of cases) {
   await new Promise(res => setTimeout(res, 250));
 }
 
+// ---------- E/Z cross-check: 3D model against the record's 2D drawing ----------
+check('smilesHasEZ: trans SMILES', S.smilesHasEZ('C(=C/C(=O)O)\\C(=O)O'), null);
+check('smilesHasEZ: no stereo', !S.smilesHasEZ('C(=CC(=O)O)C(=O)O') && !S.smilesHasEZ(null), null);
+check('ezConflicts: offline', JSON.stringify(S.ezConflicts(
+  { bonds: [{ label: 'C5=C6', descriptor: 'Z' }, { label: 'C7=C8', descriptor: 'E' }] },
+  { bonds: [{ label: 'C5=C6', descriptor: 'E' }, { label: 'C7=C8', descriptor: 'E' }] })) ===
+  JSON.stringify([{ label: 'C5=C6', model: 'Z', record: 'E' }]), null);
+async function sdf2d(cid) {
+  for (let t = 0; t < 4; t++) {
+    try { const r = await fetch(`${PUG}/compound/cid/${cid}/SDF?record_type=2d`); if (r.ok) return await r.text(); } catch {}
+    await new Promise(res => setTimeout(res, 800 * (t + 1)));
+  }
+  return null;
+}
+for (const [name, cid, expect2d] of [['fumaric acid', 444972, 'E'], ['maleic acid', 444266, 'Z']]) {
+  const [t3, t2] = [await sdf(cid), await sdf2d(cid)];
+  if (!t3 || !t2) { console.log(`skip ${name} cross-check (network)`); skips++; continue; }
+  const m2 = parseSdf(t2); m2.atoms.forEach(a => { a.z = 0; });
+  const r2 = S.analyse(m2.atoms, m2.bonds), r3 = S.analyse(...Object.values(parseSdf(t3)));
+  const bad = S.ezConflicts(r3, r2);
+  check(`${name}: 2D record gives ${expect2d}`, bondDescs(r2) === expect2d, S.summary(r2));
+  // fumaric: PubChem's 3D record is cis, so a conflict must be found; maleic: none.
+  check(`${name}: cross-check ${expect2d === 'E' ? 'finds the bad 3D record' : 'finds no conflict'}`,
+    expect2d === 'E' ? bad.length === 1 || bondDescs(r3) === 'E' : bad.length === 0, bad);
+  await new Promise(res => setTimeout(res, 250));
+}
+
 console.log(fails ? `${fails} failed` : `stereo tests passed${skips ? ` (${skips} skipped)` : ''}`);
 if (fails) process.exit(1);

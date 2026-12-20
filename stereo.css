@@ -21,3 +21,6 @@
 @media (prefers-contrast:more){
   .stereo-label{border-width:1.5px;box-shadow:none}
 }
+
+/* Warning when the 3D model's E/Z disagrees with the PubChem record. */
+.stereo-warn{margin-top:6px;padding:6px 8px;border-left:3px solid #1466B0;background:#EAF4FD;color:#0c2136;font:500 12px/1.4 var(--sans,Inter,sans-serif);border-radius:4px}

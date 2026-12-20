@@ -277,7 +277,20 @@ function summary(res) {
   return parts.join('; ') || 'No stereocentres or stereogenic double bonds';
 }
 
-const api = { analyse, summary, atomicNumber, buildGraph };
+// Cross-check of E/Z: the 3D model against the 2D drawing of the same record.
+// PubChem's 2D and 3D SDF of one CID use the same atom order, so bond labels
+// (for example "C5=C6") match. Returns [{label, model, record}] for each bond
+// whose descriptor differs. Use it only when the record's SMILES defines E/Z
+// (see smilesHasEZ): without / or \ both layouts are arbitrary.
+function ezConflicts(res3d, res2d) {
+  const rec = new Map((res2d?.bonds || []).map(b => [b.label, b.descriptor]));
+  return (res3d?.bonds || [])
+    .filter(b => rec.has(b.label) && rec.get(b.label) !== b.descriptor)
+    .map(b => ({ label: b.label, model: b.descriptor, record: rec.get(b.label) }));
+}
+const smilesHasEZ = s => /[\/\\]/.test(s || '');
+
+const api = { analyse, summary, atomicNumber, buildGraph, ezConflicts, smilesHasEZ };
 root.StereoMath = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 
@@ -365,6 +378,40 @@ function factsRow() {
   dd.className = 'stereo-row stereo-facts';
   dd.textContent = summary(res);
   facts.append(dt, dd);
+  checkEZ(dd, res);
+}
+
+// Warn when the 3D model's E/Z disagrees with the record's own 2D drawing.
+// Seen in PubChem: the 3D record of fumaric acid (CID 444972) has the cis
+// coordinates of maleic acid, while its SMILES and 2D drawing are trans.
+let ezCache = { cid: null, promise: null };
+function checkEZ(dd, res) {
+  const st = app()?.current();
+  if (!st?.cid || !res?.bonds?.length || res.flat || !smilesHasEZ(st.smiles)) return;
+  if (typeof getText !== 'function' || typeof parseMol2d !== 'function') return;
+  if (ezCache.cid !== st.cid) {
+    const cid = st.cid;
+    ezCache = { cid, promise: getText(`${PUG}/compound/cid/${cid}/SDF?record_type=2d`)
+      .then(sdf => {
+        const mol = parseMol2d(sdf);
+        const atoms = mol.atoms.map(a => ({ elem: a.elem, x: a.x, y: a.y, z: 0 }));
+        return analyse(atoms, mol.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })));
+      })
+      .catch(() => null) };
+  }
+  const cid = st.cid;
+  ezCache.promise.then(res2d => {
+    if (!res2d || app()?.current()?.cid !== cid || !dd.isConnected) return;
+    const bad = ezConflicts(res, res2d);
+    if (!bad.length) return;
+    const w = document.createElement('div');
+    w.className = 'stereo-warn';
+    w.setAttribute('role', 'note');
+    w.textContent = 'Check: the 3D model shows ' + bad.map(b => `${b.label} ${b.model}`).join(', ') +
+      ', but the PubChem record is ' + bad.map(b => `${b.label} ${b.record}`).join(', ') +
+      '. The 3D coordinates from PubChem do not match this compound.';
+    dd.appendChild(w);
+  });
 }
 
 // ---------- labels in the Three.js scene ----------
