@@ -1,0 +1,12 @@
+/* File drop (filedrop.js): "Open file" button next to the search, and the
+   drop target shown while a file is dragged over the page. Cryo colours only. */
+.openfile{min-height:44px;padding:0 14px;border:1px solid var(--rule,#dce9f5);border-radius:var(--pill,8px);background:#fff;color:var(--ink,#0c2136);font:600 14px var(--sans);white-space:nowrap;cursor:pointer;transition:border-color .15s,background-color .15s}
+.openfile:hover{border-color:#8cc9f7;background:#f2f8fe}
+.openfile:focus-visible{outline:2px solid var(--field-focus-line,#4aa8f5);outline-offset:2px}
+.dropzone{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:#ffffffcc;pointer-events:none}
+.dropzone::before{content:"";position:absolute;inset:12px;border:2px solid var(--field-focus-line,#4aa8f5);border-radius:16px}
+.dropzone p{position:relative;margin:0;padding:10px 16px;max-width:36ch;text-align:center;border:1px solid var(--rule,#dce9f5);border-radius:10px;background:#fff;color:var(--ink,#0c2136);font:600 15px/1.4 var(--sans);box-shadow:var(--lift)}
+.dropzone[hidden]{display:none}
+@media (max-width:480px){.openfile{padding:0 10px;font-size:13px}}
+/* Phones: the button sits beside the view switch (filedrop.js moves it). */
+.bar>.openfile{margin-left:auto}
