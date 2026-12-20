@@ -202,7 +202,7 @@ function swapAtom(mol, index, to) {
 }
 
 const statusText = (index, from, to) => `Swapped atom ${index + 1}: ${from} → ${to}. Building the new model…`;
-const bannerText = (index, elem) => `Choose the new element for atom ${index + 1} (${elem})`;
+const bannerText = (index, elem) => `Choose the new element for atom ${index + 1}, ${nameOf(elem).toLowerCase()} (${elem})`;
 
 const api = { VALENCE, valences, parseMolfile, writeSmiles, swapAtom, statusText, bannerText, nameOf };
 root.SwapCore = api;

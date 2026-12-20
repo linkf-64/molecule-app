@@ -97,7 +97,7 @@ assert.equal(S.swapAtom(noH, 2, 'S').smiles, 'CCS');
 
 // Texts.
 assert.equal(S.statusText(2, 'C', 'Si'), 'Swapped atom 3: C → Si. Building the new model…');
-assert.equal(S.bannerText(2, 'C'), 'Choose the new element for atom 3 (C)');
+assert.equal(S.bannerText(2, 'C'), 'Choose the new element for atom 3, carbon (C)');
 assert.equal(S.parseMolfile('not a molfile'), null);
 
 console.log('swap: all tests passed');
