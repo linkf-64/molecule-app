@@ -1,0 +1,50 @@
+/* Keep the Ask AI controls separate from the model and its zoom tools. */
+#aiAsk, #aiPanel {
+  position:absolute; left:14px; bottom:12px; z-index:5;
+  border:1px solid var(--bench-line); color:var(--ink);
+  background:#fff; box-shadow:var(--lift);
+  font:14px/1.45 var(--sans);
+}
+#aiAsk {
+  display:flex; align-items:center; gap:8px; min-height:44px;
+  padding:0 14px; color:var(--select-dk); font-weight:600;
+  border-radius:12px; cursor:pointer;
+}
+#aiAsk:hover, #aiClose:hover { background:var(--bench-hover) }
+#aiPanel {
+  width:min(358px, calc(100% - 28px)); max-height:calc(100% - 24px);
+  overflow:auto; padding:10px 16px 16px; border-radius:16px;
+  box-shadow:0 12px 36px -10px #1b559035;
+}
+#aiPanel .ai-row { display:flex; align-items:center; gap:8px }
+#aiPanel button { cursor:pointer; border:0; border-radius:var(--r); font-weight:600 }
+#aiClose {
+  width:38px; height:38px; margin-left:auto; margin-right:-6px;
+  font:22px/1 var(--sans); background:transparent; color:var(--bench-ink);
+}
+#aiHint { margin:0 0 12px; color:var(--status-ink); font-size:13px }
+#aiQuestion {
+  min-width:0; flex:1; min-height:44px; padding:0 11px;
+  border:1px solid #adcae5; border-radius:var(--r);
+  font:16px var(--sans); color:var(--ink); background:var(--paper-2);
+}
+#aiSubmit { min-height:44px; padding:0 16px; background:var(--accent); color:var(--on-accent) }
+#aiSubmit:hover { background:#ff913f }
+#aiAnswer {
+  max-height:min(23vh, 185px); overflow:auto; white-space:pre-wrap;
+  overflow-wrap:anywhere; line-height:1.5;
+}
+#aiAnswer:not(:empty) { margin-top:14px; border-top:1px solid var(--rule); padding-top:10px }
+#aiAnswer strong { display:block; color:var(--select-dk); margin-bottom:4px }
+
+/* Leave the canvas clear while the answer is visible. */
+@media (min-width: 1100px) {
+  .view3d:has(+ #aiPanel:not([hidden])) { margin-left:348px; width:calc(100% - 348px) }
+  #aiPanel { top:84px; bottom:auto; width:334px; max-height:calc(100% - 100px) }
+}
+@media (max-width: 1099px) {
+  #aiPanel { position:relative; left:auto; bottom:auto; margin:10px auto; width:calc(100% - 24px); max-height:none }
+  .view3d:has(+ #aiPanel:not([hidden])) { min-height:clamp(260px, 40vh, 420px) }
+}
+#aiPanel { scroll-margin-bottom:68px }
+#aiPanel :disabled { opacity:.6; cursor:default }
