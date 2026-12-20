@@ -722,6 +722,7 @@ async function loadText(text, format, name) {
   const n = atoms.length;
   if (!n) { viewer.render(); throw new Error(`Could not read any atoms from ${name}.`); }
   $('q').value = '';
+  lastRun = '';   // a share link with the old query must load it again
   renderAlts([], '');
   showStructure(job, {
     text, format: info.format, key: `${job}:file:${name}`, local: true, bondsGuessed: !!info.bondsGuessed,
@@ -754,7 +755,11 @@ function onHover(atom) {
 }
 function onUnhover() { if (hoverLabel) { viewer.removeLabel(hoverLabel); hoverLabel = null; } }
 
+// The last query sent to run(). A "cid:N" run leaves the search field as it
+// was, so the hash listener compares with this, not with the field.
+let lastRun = '';
 function run(q) {
+  lastRun = String(q).trim();
   const m = /^\s*cid\s*:\s*(\d+)\s*$/i.exec(q);
   if (m) show(q, { cid: +m[1] }); else { $('q').value = q; show(q); }
 }
@@ -930,6 +935,6 @@ window.molApp = {
 };
 
 const fromHash = () => decodeURIComponent(location.hash.slice(1).split('?')[0]);   // "?…" holds share.js view settings
-addEventListener('hashchange', () => { const q = fromHash(); if (q && q !== $('q').value) run(q); });
+addEventListener('hashchange', () => { const q = fromHash().trim(); if (q && q !== lastRun) run(q); });
 run(fromHash() || 'citric acid');
 }

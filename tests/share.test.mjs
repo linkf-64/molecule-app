@@ -48,6 +48,26 @@ for (const s of [
     && back.params.r === want.r && back.params.hl === s.hl && j(back.params.iso) === j(s.iso), j(back));
 }
 
+// Links that the app made in the browser check (WORK LIST #5, 21 December 2026).
+for (const [hash, want] of [
+  ['#caffeine?view=skeletal&style=glass&hl=C%3DO&iso=2:15', { query: 'caffeine', view: 'skeletal', style: 'glass', hl: 'C=O', iso: [[2, 15]] }],
+  ['#heavy%20water?style=sphere&hl=hydrogen&iso=-', { query: 'heavy water', style: 'sphere', hl: 'hydrogen', iso: [] }],
+  ['#aspirin?view=condensed&style=stick&r=classic&hl=O-H', { query: 'aspirin', view: 'condensed', style: 'stick', r: 'classic', hl: 'O-H' }],
+  ['#cid%3A2244?view=skeletal&hl=O-H', { query: 'cid:2244', view: 'skeletal', hl: 'O-H' }]
+]) {
+  const q = S.parseHash(hash), { query, ...params } = want;
+  check(`app link ${want.query}`, q.query === query && j(q.params) === j(params), j(q));
+  check(`app link ${want.query} formats back`, S.formatHash({ query, ...params }) === hash, S.formatHash({ query, ...params }));
+}
+
+// app.js: a hash change loads the molecule when its query differs from the
+// last run, not from the search field (a cid: run leaves the field as it was,
+// so Back from a cid: link to the old molecule did nothing).
+const appSrc = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+check('hash listener compares with the last run', /addEventListener\('hashchange',[^\n]*q !== lastRun\) run\(q\)/.test(appSrc));
+check('run() records its query', /function run\(q\) \{\n\s*lastRun = String\(q\)\.trim\(\);/.test(appSrc));
+check('a local file clears the last run', /\$\('q'\)\.value = '';\n\s*lastRun = '';/.test(appSrc));
+
 // MOL record and file names.
 const sdf = 'caffeine\n  -OEChem-\n\n 1  0  0     0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 O   0  0\nM  END\n> <PUBCHEM_COMPOUND_CID>\n2519\n\n$$$$\nnext\n';
 const mol = S.firstMolRecord(sdf);
