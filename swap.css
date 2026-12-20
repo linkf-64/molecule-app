@@ -23,7 +23,9 @@
 .swap-msg.swap-warn{color:var(--ink);font-weight:500}
 .swap-msg.swap-warn[hidden]{display:none}
 
-/* "Undo swap": a plain button next to Swap atom, shown after a swap loads. */
-.seg.swap .swap-undo[hidden]{display:none}
-.seg.swap .swap-undo{color:var(--bench-ink)}
-.seg.swap .swap-undo:focus-visible{outline:2px solid var(--select);outline-offset:2px}
+/* "Undo swap": an action, not a mode. A white button after the Tools group
+   (swap.js), shown after a swap loads. Same look as Compare. */
+.swap-undo[hidden]{display:none}
+.swap-undo{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px 0 10px;border:1px solid var(--rule);border-radius:var(--r);background:var(--paper);color:var(--bench-ink);font:600 14px/1 var(--sans);cursor:pointer;box-shadow:var(--lift,none)}
+.swap-undo:hover{background:var(--bench-hover)}
+.swap-undo:focus-visible{outline:2px solid var(--select);outline-offset:2px}

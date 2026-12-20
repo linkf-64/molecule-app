@@ -171,7 +171,9 @@ if (table && grid) {
 (function () {
   const hl = document.getElementById('hl');
   if (!hl || !window.matchMedia) return;
-  const long = hl.placeholder, mq = matchMedia('(max-width: 520px)');
-  const set = () => { hl.placeholder = mq.matches ? 'Highlight: C=O, nitrogen…' : long; };
+  // At 360 px the field is about 150 px wide: the Highlight button next to it names the action.
+  const long = hl.placeholder, mq = matchMedia('(max-width: 520px)'), xs = matchMedia('(max-width: 380px)');
+  const set = () => { hl.placeholder = xs.matches ? 'C=O, nitrogen…' : mq.matches ? 'Highlight: C=O, nitrogen…' : long; };
+  xs.addEventListener?.('change', set);
   mq.addEventListener?.('change', set); set();
 })();

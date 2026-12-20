@@ -9,14 +9,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Exo+2:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=31">
-<link rel="stylesheet" href="cryo.css?v=9">
+<link rel="stylesheet" href="cryo.css?v=10">
 <link rel="stylesheet" href="compare.css?v=3">
 <link rel="stylesheet" href="measure.css?v=1">
 <link rel="stylesheet" href="stereo.css?v=3">
 <link rel="stylesheet" href="share.css?v=1">
 <link rel="stylesheet" href="history.css?v=1">
 <link rel="stylesheet" href="bonds-legend.css?v=1">
-<link rel="stylesheet" href="swap.css?v=3">
+<link rel="stylesheet" href="swap.css?v=4">
 <link rel="stylesheet" href="filedrop.css?v=1">
 </head>
 <body>
@@ -95,18 +95,26 @@
     </div>
     <div class="only3d">
     <div class="tools">
-      <div class="seg" role="group" aria-label="Model style" data-radio>
-        <button data-style="ballstick" class="on">Ball and stick</button>
-        <button data-style="glass">Glass</button>
-        <button data-style="stick">Sticks</button>
-        <button data-style="sphere">Space-filling</button>
-        <button data-style="line">Wireframe</button>
+      <div class="toolgroup">
+        <span class="toolgroup-label" id="styleLabel">Style</span>
+        <div class="seg" role="group" aria-labelledby="styleLabel" data-radio>
+          <button data-style="ballstick" class="on">Ball and stick</button>
+          <button data-style="glass">Glass</button>
+          <button data-style="stick">Sticks</button>
+          <button data-style="sphere">Space-filling</button>
+          <button data-style="line">Wireframe</button>
+        </div>
       </div>
-      <div class="seg measure" role="group" aria-label="Measure tool">
-        <button type="button" id="measureBtn" aria-pressed="false">Measure</button>
-      </div>
-      <div class="seg swap" role="group" aria-label="Swap atom tool">
-        <button type="button" id="swapBtn" aria-pressed="false">Swap atom</button>
+      <!-- Tool modes: one on at a time (measure.js, stereo.js, swap.js use the
+           "tool-mode" event). stereo.js puts #stereoBtn after #measureBtn;
+           swap.js puts "Undo swap" after this group. -->
+      <div class="toolgroup">
+        <span class="toolgroup-label" id="toolsLabel">Tools</span>
+        <div class="seg toolset" role="group" aria-labelledby="toolsLabel">
+          <button type="button" id="measureBtn" aria-pressed="false">Measure</button>
+          <button type="button" id="swapBtn" aria-pressed="false">Swap atom</button>
+        </div>
+        <span class="tools-note">Tools need the Studio renderer (settings).</span>
       </div>
     </div>
     <form id="hlForm" class="hl" autocomplete="off">
@@ -167,9 +175,9 @@
 </script>
 <script type="module" src="studio.js?v=31"></script>
 <script type="module" src="compare.js?v=2"></script>
-<script src="measure.js?v=3"></script>
-<script src="swap.js?v=4"></script>
-<script src="stereo.js?v=3"></script>
+<script src="measure.js?v=4"></script>
+<script src="swap.js?v=5"></script>
+<script src="stereo.js?v=4"></script>
 <script src="share.js?v=6"></script>
 <script src="history.js?v=1"></script>
 <script src="ui.js?v=24"></script>
