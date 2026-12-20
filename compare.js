@@ -21,7 +21,7 @@ const gear = document.getElementById('settings');
 let openBtn = document.getElementById('compareBtn');
 if (!openBtn && stagebar) {
   openBtn = document.createElement('button');
-  openBtn.type = 'button'; openBtn.id = 'compareBtn'; openBtn.className = 'cmp-open'; openBtn.textContent = 'Compare';
+  openBtn.type = 'button'; openBtn.id = 'compareBtn'; openBtn.className = 'cmp-open'; openBtn.textContent = 'Compare'; openBtn.title = 'Compare two molecules';
   stagebar.insertBefore(openBtn, gear);
 }
 

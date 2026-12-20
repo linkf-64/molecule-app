@@ -1,0 +1,9 @@
+/* Bond legend: "Colour bonds by type" swatches and the delocalised (resonance) note.
+   app.js renderLegend sets --bc on each .bline when the switch is on. */
+#bondLegend.typed .chip .bline i{background:var(--bc,#8a9096)}
+#bondLegend.typed .chip .bline.aro i:last-child{background:repeating-linear-gradient(90deg,var(--bc,#8a9096) 0 3px,transparent 3px 5px)}
+#bondLegend .bnote{flex-basis:100%;font-size:12px;margin:-2px 0 2px 4px;opacity:.8}
+
+/* Text-style button in the settings popover (Offline · Clear). */
+.linkbtn{border:0;background:none;padding:0;font:inherit;color:#1466B0;text-decoration:underline;cursor:pointer}
+.linkbtn:focus-visible{outline:2px solid #1466B0;outline-offset:2px;border-radius:2px}

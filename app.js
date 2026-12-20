@@ -79,6 +79,45 @@ function ionList(atoms, bonds, charge, isoMap) {
   // Cations first, as in the formula of a salt.
   return [...ions].map(([text, n]) => ({ text, n })).sort((p, q) => /⁺$/.test(q.text) - /⁺$/.test(p.text));
 }
+
+// Delocalised (resonance) groups (tested in tests/delocal.test.mjs).
+// A record draws carbonate, carboxylate, nitro, nitrate, sulfate, phosphate and
+// ozone as one Lewis structure (X=O plus X–O⁻), but the X–O bonds are equal
+// (bond order about 1.5). Rule: a central atom with 2 or more terminal O/S
+// neighbours, of which at least one is X=O and at least one is X–O⁻ (formal
+// charge −1): all those terminal X–O/S bonds are delocalised.
+// Neutral acids (COOH, SO3H) have no O⁻, so they stay localised. Aromatic bonds
+// (order 4) are not touched. Returns a Set of indices into `bonds`.
+// charges: Map (or plain object) atom index → formal charge.
+const DELOC_CENTRES = new Set(['C', 'N', 'O', 'S', 'P', 'Se', 'As', 'Cl', 'Br', 'I']);
+const DELOC_TERMINALS = new Set(['O', 'S']);
+function detectDelocalised(atoms, bonds, charges) {
+  const elem = new Map(atoms.map(a => [a.index, a.elem]));
+  const q = i => (charges?.get ? charges.get(i) : charges?.[i]) || 0;
+  const degree = new Map();
+  const around = new Map();   // centre atom → [bond index]
+  bonds.forEach((bd, k) => {
+    for (const x of [bd.a, bd.b]) {
+      degree.set(x, (degree.get(x) || 0) + 1);
+      if (!around.has(x)) around.set(x, []);
+      around.get(x).push(k);
+    }
+  });
+  const out = new Set();
+  for (const [c, list] of around) {
+    if (!DELOC_CENTRES.has(elem.get(c))) continue;
+    const terms = list.filter(k => {
+      const bd = bonds[k], t = bd.a === c ? bd.b : bd.a;
+      return (bd.order === 1 || bd.order === 2) && DELOC_TERMINALS.has(elem.get(t)) && degree.get(t) === 1;
+    });
+    if (terms.length < 2) continue;
+    const other = k => (bonds[k].a === c ? bonds[k].b : bonds[k].a);
+    const hasDouble = terms.some(k => bonds[k].order === 2);
+    const hasAnion = terms.some(k => bonds[k].order === 1 && q(other(k)) === -1);
+    if (hasDouble && hasAnion) terms.forEach(k => out.add(k));
+  }
+  return out;
+}
 // ---------- end of pure fact helpers ----------
 
 {
@@ -102,13 +141,19 @@ const state = {
   sview: '3d',          // structure view: '3d', 'skeletal', 'displayed' or 'condensed' (struct2d.js)
   cid: null, smiles: null, sdf2d: null,
   flat: null,           // { key, mol } or { key, err }: the 2D record of the current compound
-  flatZoom: 1
+  flatZoom: 1,
+  bondColors: (() => { try { return localStorage.getItem('mv-bondcolors') === '1'; } catch { return false; } })()
 };
 
 const ROD = '#9aa0a6';       // model-kit grey
 const DIM_ATOM = '#34506f';  // non-highlighted atoms while a highlight is on
 const DIM_ROD = '#2c4566';
 const bkey = bd => bd.a + '-' + bd.b;
+
+// "Colour bonds by type" (settings): one colour per bond type. No orange (reserved).
+const BOND_TYPE_COLORS = { single: '#9aa0a6', double: '#1466B0', triple: '#0b3d6e', aromatic: '#5db7fb', deloc: '#5db7fb' };
+const bondType = bd => bd.deloc ? 'deloc' : ({ 2: 'double', 3: 'triple', 4: 'aromatic' }[bd.order] || 'single');
+const bondTypeColor = bd => BOND_TYPE_COLORS[bondType(bd)];
 
 // Rod sizes per style: single radius, multi-bond rod radius, spacing between rods.
 const ROD_SIZE = {
@@ -193,16 +238,19 @@ function drawBonds() {
     const dim = state.hl && !hlc && !(state.hl.atomColor.has(A.index) || state.hl.atomColor.has(B.index));
     // Stick style: halves in the atom colours. Ball-and-stick: grey rods.
     const plain = state.style === 'glass' ? glassLine() : ROD;
-    const colA = hlc || (dim ? dimRod() : state.style === 'stick' ? atomColor(A) : plain);
-    const colB = hlc || (dim ? dimRod() : state.style === 'stick' ? atomColor(B) : plain);
+    const typed = state.bondColors && !hlc && !dim ? bondTypeColor(bd) : null;
+    const colA = hlc || typed || (dim ? dimRod() : state.style === 'stick' ? atomColor(A) : plain);
+    const colB = hlc || typed || (dim ? dimRod() : state.style === 'stick' ? atomColor(B) : plain);
     const mid = v.mul(v.add(A, B), 0.5);
-    const n = bd.order === 4 ? 2 : bd.order;
+    // Aromatic and delocalised (resonance) bonds: one solid + one dashed rod.
+    const partial = bd.order === 4 || bd.deloc;
+    const n = partial ? 2 : bd.order;
     if (n <= 1) { rod(A, mid, sz.r1, colA); rod(mid, B, sz.r1, colB); continue; }
     const s = spreadDir(A, B);
     const offsets = n === 2 ? [-0.5, 0.5] : [-1, 0, 1];
     offsets.forEach((k, i) => {
       const o = v.mul(s, k * sz.gap);
-      const dashed = bd.order === 4 && i === 1;   // aromatic: one solid + one dashed rod
+      const dashed = partial && i === 1;
       rod(v.add(A, o), v.add(mid, o), sz.rn, colA, dashed);
       rod(v.add(mid, o), v.add(B, o), sz.rn, colB, dashed);
     });
@@ -213,7 +261,7 @@ function drawBonds() {
 
 function describeAtom(atom) {
   const nb = state.bonds.filter(bd => bd.a === atom.index || bd.b === atom.index)
-    .map(bd => { const o = state.byIndex.get(bd.a === atom.index ? bd.b : bd.a); return o.elem + ({ 1: '-', 2: '=', 3: '≡', 4: ':' }[bd.order] || '-'); });
+    .map(bd => { const o = state.byIndex.get(bd.a === atom.index ? bd.b : bd.a); return o.elem + (bd.deloc ? '⋯' : { 1: '-', 2: '=', 3: '≡', 4: ':' }[bd.order] || '-'); });
   return `${ELEMENT_NAMES[atom.elem] || atom.elem} · bonds ${nb.join(' ') || 'none'}`;
 }
 
@@ -226,7 +274,7 @@ function render() {
       key: state.molKey, atoms: state.atoms, bonds: state.bonds, byIndex: state.byIndex,
       style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl, labelOf, forceLabel,
       colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: glassLine(), dimAtom: dimAtom(), dimRod: dimRod(),
-      spreadDir, describe: describeAtom
+      spreadDir, describe: describeAtom, bondColor: state.bondColors ? bondTypeColor : null
     });
     return;
   }
@@ -355,12 +403,19 @@ function renderLegend() {
     return `<button class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${luminance(c) > 150 ? '#000' : '#fff'}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
   }).join('');
 
+  // Delocalised bonds count once, as "Delocalised", not as single + double.
   const bc = {};
-  for (const bd of state.bonds) bc[bd.order] = (bc[bd.order] || 0) + 1;
-  $('bondLegend').innerHTML = [1, 2, 3, 4].filter(o => bc[o]).map(o => {
+  for (const bd of state.bonds) { const k = bd.deloc ? 'deloc' : bd.order; bc[k] = (bc[k] || 0) + 1; }
+  const sw = t => state.bondColors ? ` style="--bc:${BOND_TYPE_COLORS[t]}"` : '';
+  $('bondLegend').classList.toggle('typed', state.bondColors);
+  $('bondLegend').innerHTML = [1, 2, 3, 4, 'deloc'].filter(o => bc[o]).map(o => {
+    if (o === 'deloc') {
+      return `<button class="chip deloc" data-hl="delocalised bonds" title="Equal bonds: the electrons are shared over the group (resonance)"><span class="bline aro"${sw('deloc')}><i></i><i></i></span>Delocalised × ${bc[o]}</button>`
+        + '<span class="tip bnote">equal bonds, shared electrons (resonance)</span>';
+    }
     const name = BOND_NAMES[o];
     const lines = o === 4 ? 2 : o;
-    return `<button class="chip" data-hl="${name} bonds"><span class="bline${o === 4 ? ' aro' : ''}">${'<i></i>'.repeat(lines)}</span>${name[0].toUpperCase() + name.slice(1)} × ${bc[o]}</button>`;
+    return `<button class="chip" data-hl="${name} bonds"><span class="bline${o === 4 ? ' aro' : ''}"${sw(BOND_NAMES[o])}>${'<i></i>'.repeat(lines)}</span>${name[0].toUpperCase() + name.slice(1)} × ${bc[o]}</button>`;
   }).join('') || '<span class="tip">No bonds</span>';
 }
 
@@ -500,7 +555,7 @@ function applyHighlight(query) {
   const q = (query ?? $('hl').value).trim();
   $('hl').value = q;
   if (!q || !state.model) { state.hl = null; $('hlResult').innerHTML = ''; markChips(); render(); return; }
-  const results = evaluateQuery(q, state.atoms, state.bonds);
+  const results = evaluateQuery(q, state.atoms, state.bonds).map(delocResult);
   const atomCol = new Map(), bondCol = new Map();
   for (const r of results) {
     if (!r.isBond) r.atoms.forEach(i => atomCol.has(i) || atomCol.set(i, r.color));
@@ -529,6 +584,23 @@ function applyHighlight(query) {
   }).join('');
   markChips();
   render();
+}
+
+// highlight.js does not know delocalised bonds: "delocalised bonds" (or
+// "resonance") selects them here, and "single/double bonds" leave them out,
+// so the legend chips and the highlight agree.
+function delocResult(r) {
+  const withAtoms = (bonds, extra) => {
+    const atoms = new Set(); bonds.forEach(bd => { atoms.add(bd.a); atoms.add(bd.b); });
+    return { ...r, ...extra, bonds, atoms };
+  };
+  if (r.unknown && /^(?:delocali[sz]ed|resonance)(?:\s+bonds?)?$/i.test(r.term)) {
+    return withAtoms(state.bonds.filter(bd => bd.deloc), { unknown: false, isBond: true, label: 'delocalised bonds' });
+  }
+  if (r.isBond && /^(?:single|double) bonds$/.test(r.label) && r.bonds.some(bd => bd.deloc)) {
+    return withAtoms(r.bonds.filter(bd => !bd.deloc), {});
+  }
+  return r;
 }
 
 function markChips() {
@@ -563,6 +635,8 @@ async function show(query, { cid: forcedCid } = {}) {
     state.bonds = analyseBonds(state.atoms);
     const extras = parseSdfExtras(struct.sdf);
     state.charge = extras.charge;
+    const deloc = detectDelocalised(state.atoms, state.bonds, state.charge);
+    state.bonds.forEach((bd, k) => { bd.deloc = deloc.has(k); });   // order stays 1 or 2 (other modules use it)
     state.isoRecord = extras.iso;
     state.iso = new Map(extras.iso);
     state.parts = separateIons(state.atoms, state.bonds, extras.charge).length;
@@ -701,6 +775,41 @@ function applySpin() {
   window.Studio?.spin(state.spin && useStudio());
 }
 toggle('spinBtn', 'spin', applySpin);
+
+// "Colour bonds by type" switch, added to the settings popover from here.
+{
+  const body = document.querySelector('#settings .gearbody');
+  const after = body?.querySelector('[aria-label="Display options"]');
+  if (body) {
+    const h = document.createElement('h4');
+    h.textContent = 'Bonds';
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Bond options');
+    seg.innerHTML = '<button type="button" id="bondColorsBtn" title="Single grey, double blue, triple navy, aromatic and delocalised light blue">Colour bonds by type</button>';
+    if (after) after.after(h, seg); else body.prepend(h, seg);
+    const b = $('bondColorsBtn');
+    b.classList.toggle('on', state.bondColors);
+    b.setAttribute('aria-pressed', state.bondColors);
+    b.addEventListener('click', () => {
+      state.bondColors = !state.bondColors;
+      b.classList.toggle('on', state.bondColors);
+      b.setAttribute('aria-pressed', state.bondColors);
+      try { localStorage.setItem('mv-bondcolors', state.bondColors ? '1' : '0'); } catch {}
+      if (state.model) { renderLegend(); markChips(); }
+      render();
+    });
+  }
+}
+// "Saved molecules: N (x MB) · Clear" line in the settings popover (cache.js).
+{
+  const line = $('savedLine'), clr = $('savedClear'), gear = document.getElementById('settings');
+  const show = () => { if (window.MolCache && line) MolCache.describe().then(d => { line.textContent = d.text; }).catch(() => {}); };
+  gear?.addEventListener('toggle', () => { if (gear.open) show(); });
+  clr?.addEventListener('click', () => { if (window.MolCache) MolCache.clear().then(show).catch(() => {}); });
+  show();
+}
 function zoomModel(factor) {
   if (!state.model) return;
   if (state.sview !== '3d') { state.flatZoom = Math.min(4, Math.max(0.3, state.flatZoom * factor)); return renderFlat(); }

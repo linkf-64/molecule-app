@@ -277,8 +277,10 @@ function draw(s) {
     const hlc = hl?.bondColor.get(bd.a + '-' + bd.b);
     const dim = hl && !hlc && !(hl.atomColor.has(A.index) || hl.atomColor.has(B.index));
     const plain = st.glass ? s.lineColor : s.rodColor;
-    const colA = hlc || (dim ? s.dimRod : st.split ? s.colorOf(A.elem) : plain);
-    const colB = hlc || (dim ? s.dimRod : st.split ? s.colorOf(B.elem) : plain);
+    // "Colour bonds by type" (app.js): one colour per bond type, unless highlighted or dimmed.
+    const typed = s.bondColor && !hlc && !dim ? s.bondColor(bd) : null;
+    const colA = hlc || typed || (dim ? s.dimRod : st.split ? s.colorOf(A.elem) : plain);
+    const colB = hlc || typed || (dim ? s.dimRod : st.split ? s.colorOf(B.elem) : plain);
     const glow = !!hlc || (!!st.glass && !dim);   // glass bond lines glow slightly
     const pa = pos.get(bd.a), pb = pos.get(bd.b);
     const mid = pa.clone().add(pb).multiplyScalar(0.5);
@@ -291,8 +293,20 @@ function draw(s) {
         const o = inward.multiplyScalar(st.gap * 1.25);
         const d = pb.clone().sub(pa);
         const p1 = pa.clone().addScaledVector(d, 0.18).add(o), p2 = pa.clone().addScaledVector(d, 0.82).add(o);
-        addRod(p1, p2, st.rodN * 0.9, rodMat(hlc || (dim ? s.dimRod : plain), glow), 5);
+        addRod(p1, p2, st.rodN * 0.9, rodMat(hlc || typed || (dim ? s.dimRod : plain), glow), 5);
       }
+      continue;
+    }
+    if (bd.deloc) {
+      // Delocalised (resonance, app.js detectDelocalised): equal bonds, drawn
+      // like aromatic ones: solid rod on the axis, dashed rod beside it.
+      addRod(pa, mid, st.rod, rodMat(colA, glow));
+      addRod(mid, pb, st.rod, rodMat(colB, glow));
+      const dir = s.spreadDir(A, B);
+      const o = new THREE.Vector3(dir.x, dir.y, dir.z).multiplyScalar(st.gap * 1.25);
+      const d = pb.clone().sub(pa);
+      const p1 = pa.clone().addScaledVector(d, 0.18).add(o), p2 = pa.clone().addScaledVector(d, 0.82).add(o);
+      addRod(p1, p2, st.rodN * 0.9, rodMat(hlc || typed || (dim ? s.dimRod : plain), glow), 5);
       continue;
     }
     const n = bd.order;

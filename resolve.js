@@ -34,15 +34,62 @@ const COMMON_NAMES = [
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function getJSON(url, opts) {
+// ---------- offline cache (cache.js) ----------
+// Successful (200) bodies are saved in MolCache; a saved body is used first.
+// Errors, 404, 202 "waiting" and rate-limit answers are never saved. If the
+// cache is missing or throws, the network is used as before. MolCache is read
+// at call time, so the load order of cache.js and resolve.js does not matter.
+
+const OFFLINE_MSG = 'Offline, and this molecule is not saved yet.';
+const CACHE_REFRESH_MS = 30 * 24 * 3600 * 1000;
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+function molCache() {
+  const c = globalThis.MolCache;
+  return c && typeof c.getRecord === 'function' && typeof c.set === 'function' ? c : null;
+}
+function cacheKey(c, url, opts) {
+  try { return c.normalizeKey ? c.normalizeKey(url, opts) : String(url); } catch { return null; }
+}
+// A 200 body that is an HTML error page (CACTUS, proxies) is not saved.
+const cacheable = text => typeof text === 'string' && text.trim() !== '' && !/^\s*<(!doctype|html)/i.test(text);
+
+async function fetchAndStore(url, opts, c, key, accept) {
   const r = await fetch(url, opts);
+  const text = await r.text();
+  if (r.status === 200 && c && key && cacheable(text) && (!accept || accept(text))) {
+    try { await c.set(key, text); } catch { /* cache full or broken: ignore */ }
+  }
+  return { ok: r.ok, status: r.status, text, cached: false };
+}
+
+// → { ok, status, text, cached }. Throws a network error, or OFFLINE_MSG when
+// offline with nothing saved. accept(text) can refuse to save a 200 body.
+async function cachedFetch(url, opts, accept) {
+  const c = molCache(), key = c && cacheKey(c, url, opts);
+  if (c && key) {
+    let rec;
+    try { rec = await c.getRecord(key); } catch { rec = undefined; }
+    if (rec && typeof rec.value === 'string') {
+      if (!isOffline() && Date.now() - (rec.time || 0) > CACHE_REFRESH_MS) {
+        fetchAndStore(url, opts, c, key, accept).catch(() => {});   // background refresh
+      }
+      return { ok: true, status: 200, text: rec.value, cached: true };
+    }
+  }
+  if (isOffline()) throw Object.assign(new Error(OFFLINE_MSG), { offline: true });
+  return fetchAndStore(url, opts, c, key, accept);
+}
+async function cachedFetchText(url, opts) {
+  const r = await cachedFetch(url, opts);
   if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
-  return r.json();
+  return r.text;
+}
+
+async function getJSON(url, opts) {
+  return JSON.parse(await cachedFetchText(url, opts));
 }
 async function getText(url, opts) {
-  const r = await fetch(url, opts);
-  if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
-  return r.text();
+  return cachedFetchText(url, opts);
 }
 
 // ---------- input classification ----------
@@ -112,8 +159,8 @@ async function cidsByInchi(inchi) {
 async function cidsByFormula(f, max = 12) {
   // fastformula can answer 202 "waiting"; retry briefly.
   for (let i = 0; i < 4; i++) {
-    const r = await fetch(`${PUG}/compound/fastformula/${encodeURIComponent(f)}/cids/JSON?MaxRecords=${max}`);
-    if (r.ok) { const j = await r.json(); if (j.IdentifierList) return j.IdentifierList.CID; }
+    const r = await cachedFetch(`${PUG}/compound/fastformula/${encodeURIComponent(f)}/cids/JSON?MaxRecords=${max}`, undefined, t => t.includes('IdentifierList'));
+    if (r.ok) { const j = JSON.parse(r.text); if (j.IdentifierList) return j.IdentifierList.CID; }
     else if (r.status !== 202) throw new Error('HTTP ' + r.status);
     await sleep(800);
   }
@@ -243,7 +290,8 @@ async function resolveInput(raw, onStep = () => {}) {
     try { return { cids: await cidsByName(local[0]), how: 'name', corrected: local[0], suggestions: local.slice(1) }; } catch {}
   }
   const remote = await autocomplete(s);
-  const err = new Error(`No chemical found for “${s}”.`);
+  const err = new Error(isOffline() ? OFFLINE_MSG : `No chemical found for “${s}”.`);
+  if (isOffline()) err.offline = true;
   err.suggestions = [...new Set([...local, ...remote])].slice(0, 6);
   throw err;
 }
@@ -307,7 +355,7 @@ async function fetchStructure(cid, smilesFallback, onStep = () => {}) {
   if (cid) {
     return { sdf: await getText(`${PUG}/compound/cid/${cid}/SDF?record_type=2d`), dim: '2D', src: 'PubChem 2D layout (no 3D model available)' };
   }
-  throw new Error('No coordinates available for this structure.');
+  throw new Error(isOffline() ? OFFLINE_MSG : 'No coordinates available for this structure.');
 }
 
 async function fetchFacts(cid) {

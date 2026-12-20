@@ -10,9 +10,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Sora:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=31">
 <link rel="stylesheet" href="cryo.css?v=6">
-<link rel="stylesheet" href="compare.css?v=1">
+<link rel="stylesheet" href="compare.css?v=3">
 <link rel="stylesheet" href="measure.css?v=1">
+<link rel="stylesheet" href="stereo.css?v=1">
 <link rel="stylesheet" href="share.css?v=1">
+<link rel="stylesheet" href="history.css?v=1">
+<link rel="stylesheet" href="bonds-legend.css?v=1">
 </head>
 <body>
 <header class="bar">
@@ -68,6 +71,8 @@
             <button type="button" id="molBtn" title="Save the first structure as a MOL file">MOL</button>
           </div>
           <input id="shareLink" class="sharelink" type="text" readonly aria-label="Link to this view" hidden>
+          <h4>Offline</h4>
+          <p class="hint"><span id="savedLine">Saved molecules: 0</span> · <button type="button" id="savedClear" class="linkbtn">Clear</button></p>
           <h4>Mouse and touch</h4>
           <p class="hint">Drag to rotate. Scroll or pinch to zoom. Right-drag or two-finger drag to move. Double-click an atom to centre it.</p>
         </div>
@@ -139,11 +144,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.4.0/3Dmol-min.js"></script>
 <script src="cpk.js?v=15"></script>
 <script src="geom3d.js?v=1"></script>
-<script src="resolve.js?v=18"></script>
+<script src="cache.js?v=1"></script>
+<script src="resolve.js?v=19"></script>
 <script src="highlight.js?v=18"></script>
 <script src="isotopes.js?v=17"></script>
 <script src="struct2d.js?v=6"></script>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 <script src="atom-view.js?v=2"></script>
 <script src="ptable.js?v=18"></script>
 <script type="importmap">
@@ -152,10 +158,15 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="studio.js?v=27"></script>
-<script type="module" src="compare.js?v=1"></script>
+<script type="module" src="studio.js?v=28"></script>
+<script type="module" src="compare.js?v=2"></script>
 <script src="measure.js?v=3"></script>
+<script src="stereo.js?v=1"></script>
 <script src="share.js?v=1"></script>
+<script src="history.js?v=1"></script>
 <script src="ui.js?v=22"></script>
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
 </body>
 </html>

@@ -1,0 +1,23 @@
+/* Stereo view (stereo.js): R/S and E/Z labels on the Studio model and a row
+   in the facts panel. Cryo colours: white, light blue, deep blue #1466B0.
+   Orange is reserved for actions: not used here. */
+.tools .seg.stereo{flex:none}
+
+/* Labels are CSS2D objects in Studio's .studio-labels layer (pointer-events:none). */
+.stereo-label{
+  font:600 11px/1 var(--mono);letter-spacing:.02em;
+  color:#1466B0;background:#ffffff;
+  border:1px solid #1466B0;border-radius:999px;
+  padding:2px 6px;white-space:nowrap;
+  box-shadow:0 1px 3px rgb(20 102 176 / .18);
+  pointer-events:none;
+}
+/* E/Z on bonds: light-blue fill so bond and atom labels are easy to tell apart. */
+.stereo-label.ez{background:#eaf4fd}
+
+/* Facts row: the list of descriptors, in the mono face. */
+#facts dd.stereo-facts{font-family:var(--mono);font-size:.92em;color:var(--ink)}
+
+@media (prefers-contrast:more){
+  .stereo-label{border-width:1.5px;box-shadow:none}
+}
