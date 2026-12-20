@@ -139,15 +139,36 @@ if (table && grid) {
     box.setAttribute('aria-hidden', 'true');
     box.innerHTML = svg('bz-stage') + '<span class="cap">Searching PubChem…</span>';
     stage.appendChild(box);
-    let timer;
+    let timer, tick;
+    // The caption shows the current step (the #status text) and, after 3 s,
+    // the seconds so far: a large molecule can take about 40 s to build.
+    const cap = box.querySelector('.cap'), status = document.getElementById('status');
+    let t0 = 0;
+    const caption = () => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      const step = (status?.textContent || '').trim() || 'Searching PubChem…';
+      cap.textContent = step + (s >= 3 ? ` · ${s} s` : '');
+    };
     const sync = () => {
       const busy = go.disabled;
       go.setAttribute('aria-label', busy ? 'Searching' : 'Show');
-      clearTimeout(timer);
-      if (busy) timer = setTimeout(() => stage.classList.add('loading'), 150);   // no flash for cached results
-      else stage.classList.remove('loading');
+      clearTimeout(timer); clearInterval(tick);
+      if (busy) {
+        t0 = Date.now(); caption(); tick = setInterval(caption, 1000);
+        timer = setTimeout(() => stage.classList.add('loading'), 150);   // no flash for cached results
+      } else stage.classList.remove('loading');
     };
+    if (status) new MutationObserver(() => go.disabled && caption()).observe(status, { childList: true, characterData: true, subtree: true });
     new MutationObserver(sync).observe(go, { attributes: true, attributeFilter: ['disabled'] });
     sync();
   }
 }
+
+// Phones: a shorter highlight hint, so it is not cut off (Link's feedback, 20 Dec 2026).
+(function () {
+  const hl = document.getElementById('hl');
+  if (!hl || !window.matchMedia) return;
+  const long = hl.placeholder, mq = matchMedia('(max-width: 520px)');
+  const set = () => { hl.placeholder = mq.matches ? 'Highlight: C=O, nitrogen…' : long; };
+  mq.addEventListener?.('change', set); set();
+})();

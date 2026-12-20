@@ -376,7 +376,25 @@ function factsRow() {
   dt.textContent = 'Stereo (CIP)';
   const dd = document.createElement('dd');
   dd.className = 'stereo-row stereo-facts';
-  dd.textContent = summary(res);
+  const full = summary(res);
+  // Many centres (a peptide has dozens): a count first, the full list on request.
+  if (res.centres.length > 6) {
+    const n = d => res.centres.filter(c => c.descriptor === d).length;
+    const short = `${res.centres.length} stereocentres (${n('R')} R, ${n('S')} S)` +
+      (res.bonds.length ? `; ${res.bonds.length} stereo double bond${res.bonds.length > 1 ? 's' : ''}` : '');
+    const span = document.createElement('span');
+    span.textContent = short;
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'linkbtn stereo-more'; more.textContent = 'Show all';
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => {
+      const open = more.getAttribute('aria-expanded') !== 'true';
+      span.textContent = open ? full : short;
+      more.textContent = open ? 'Show less' : 'Show all';
+      more.setAttribute('aria-expanded', String(open));
+    });
+    dd.append(span, document.createElement('br'), more);
+  } else dd.textContent = full;
   facts.append(dt, dd);
   checkEZ(dd, res);
 }

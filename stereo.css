@@ -16,7 +16,7 @@
 .stereo-label.ez{background:#eaf4fd}
 
 /* Facts row: the list of descriptors, in the mono face. */
-#facts dd.stereo-facts{font-family:var(--mono);font-size:.92em;color:var(--ink)}
+#facts dd.stereo-facts{font-family:var(--sans);color:var(--ink)}
 
 @media (prefers-contrast:more){
   .stereo-label{border-width:1.5px;box-shadow:none}

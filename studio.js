@@ -78,12 +78,25 @@ scene.add(rim);
 const hemi = new THREE.HemisphereLight(0xdfefff, BG.clone(), 0.35);
 scene.add(hemi);
 
-// Shadow catcher under the molecule (invisible apart from the shadow).
+// Soft contact shadow under the molecule: one blurred ellipse sized to the
+// molecule's footprint. (The earlier shadow-map catcher drew a patchy copy of
+// every atom on the floor, which read as a glitch: Link's feedback, 20 Dec 2026.)
 // Shadow colour: --shadow-ink from the theme (black by default; a light theme can tint it).
 const shadowInk = () => getComputedStyle(document.documentElement).getPropertyValue('--shadow-ink').trim() || '#000000';
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32, color: new THREE.Color(shadowInk()) }));
+const blobTexture = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+  map: blobTexture, color: new THREE.Color(shadowInk()), transparent: true, opacity: 0.22, depthWrite: false }));
 floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
 scene.add(floor);
 
 // Post-processing: MSAA render target + ground-truth ambient occlusion.
@@ -221,6 +234,9 @@ function draw(s) {
   // Bounding-sphere radius: farthest atom surface from the centre.
   let radius = 1.5;
   for (const a of s.atoms) radius = Math.max(radius, pos.get(a.index).distanceTo(center) + st.atom(a.elem));
+  // Atom surfaces relative to the centre, for a fit to the real on-screen size
+  // (a long chain such as semaglutide is much smaller than its bounding sphere).
+  fitPts = s.atoms.map(a => { const p = pos.get(a.index).clone().sub(center); p.r = st.atom(a.elem); return p; });
 
   for (const a of s.atoms) {
     if (!visible(a)) continue;
@@ -326,8 +342,9 @@ function draw(s) {
   }
 
   // Floor, lights and shadow camera sized to the molecule.
-  floor.position.set(0, -radius - 0.8, 0);
-  floor.scale.setScalar(radius * 12);
+  const size = box.getSize(new THREE.Vector3());
+  floor.position.set(0, -size.y / 2 - Math.min(2.5, 0.6 + radius * 0.08), 0);
+  floor.scale.set(size.x * 1.25 + 3, size.z * 1.25 + 3, 1);
   key.position.set(radius * 1.2, radius * 3, radius * 1.6);
   rim.position.set(-radius * 2, radius, -radius * 2.5);
   const sc = key.shadow.camera;
@@ -336,7 +353,7 @@ function draw(s) {
   sc.updateProjectionMatrix();
   gtao.updateGtaoMaterial({ radius: Math.min(1.2, 0.35 + radius * 0.05) });
   gtao.enabled = !st.glass;          // AO darkens glass; leave it off there
-  floor.material.opacity = st.glass ? 0.12 : 0.32;
+  floor.material.opacity = st.glass ? 0.1 : 0.22;
 
   // Re-fit the camera only for a new molecule (keep the view on restyle/highlight).
   // Always keep the radius of the current style, so Reset view fits Glass and
@@ -351,8 +368,24 @@ function draw(s) {
   dirty = true;
 }
 
-let lastRadius = 5, userMoved = false;
+let lastRadius = 5, userMoved = false, fitPts = [];
 const FIT_MARGIN = 1.12;
+// Camera distance that fits every atom surface into the view from direction
+// dir (unit vector from the target to the camera). Falls back to the sphere.
+function fitDistance(dir, vf, hf, radius) {
+  if (!fitPts.length) return radius * FIT_MARGIN / Math.sin(Math.min(vf, hf));
+  const up = Math.abs(dir.y) > 0.99 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(up, dir).normalize();
+  const camUp = new THREE.Vector3().crossVectors(dir, right).normalize();
+  const tv = Math.tan(vf), th = Math.tan(hf);
+  let dist = 0;
+  for (const p of fitPts) {
+    const x = Math.abs(p.dot(right)) + p.r, y = Math.abs(p.dot(camUp)) + p.r, z = p.dot(dir) + p.r;
+    // The point at depth z (towards the camera) must fit in the frustum.
+    dist = Math.max(dist, z + x * FIT_MARGIN / th, z + y * FIT_MARGIN / tv);
+  }
+  return Math.min(dist, radius * FIT_MARGIN / Math.sin(Math.min(vf, hf)));
+}
 function fit(radius = lastRadius, { keepDirection = false } = {}) {
   lastRadius = radius;
   userMoved = false;
@@ -360,10 +393,11 @@ function fit(radius = lastRadius, { keepDirection = false } = {}) {
   const vf = THREE.MathUtils.degToRad(camera.fov / 2);
   const hf = Math.atan(Math.tan(vf) * camera.aspect);
   // Keep a margin around the outer spheres (FIT_MARGIN × the bounding sphere).
-  const dist = radius * FIT_MARGIN / Math.sin(Math.min(vf, hf));
   controls.target.set(0, 0, 0);
-  if (keepDirection && camera.position.lengthSq() > 1e-9) camera.position.setLength(Math.hypot(dist, radius * 0.25));
-  else camera.position.set(0, radius * 0.25, dist);
+  const dir = keepDirection && camera.position.lengthSq() > 1e-9
+    ? camera.position.clone().normalize() : new THREE.Vector3(0, 0.25, 1).normalize();
+  const dist = fitDistance(dir, vf, hf, radius);
+  camera.position.copy(dir).multiplyScalar(dist);
   camera.near = dist / 100; camera.far = dist * 10;
   camera.updateProjectionMatrix();
   controls.update();

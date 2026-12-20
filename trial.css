@@ -1,0 +1,26 @@
+/* Design trial panel (temporary, see trial.js). */
+.brand svg{stroke-linecap:round}
+.brand svg .acc{stroke:var(--ice,#5db7fb)}
+.brand svg .dot{fill:#fff}
+.brand svg .dot.acc{fill:var(--ice,#5db7fb)}
+.trial-toggle{position:fixed;right:16px;bottom:16px;z-index:60;min-height:40px;padding:0 14px;border:1px solid var(--bench-line,#CFE2F3);border-radius:999px;background:#fff;color:var(--bench-ink,#28486A);font:600 13px/1 var(--sans);box-shadow:0 6px 20px rgba(20,102,176,.18);cursor:pointer}
+.trial-toggle[aria-expanded=true]{background:var(--bench,#EAF4FD)}
+.trial-panel{position:fixed;right:16px;bottom:64px;z-index:60;width:min(420px,calc(100vw - 32px));max-height:min(78vh,640px);overflow:auto;padding:16px;border:1px solid var(--bench-line,#CFE2F3);border-radius:14px;background:#fff;color:var(--ink,#0c2136);box-shadow:0 18px 48px rgba(12,33,54,.22);font:14px/1.4 var(--sans)}
+.trial-panel header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.trial-panel h2{margin:0;font:600 17px/1.2 var(--title-font,var(--sans))}
+.trial-panel h3{margin:14px 0 8px;font:600 12px/1 var(--sans);color:var(--muted,#55708B)}
+.trial-close{width:36px;height:36px;border:0;border-radius:8px;background:none;font-size:22px;line-height:1;color:inherit;cursor:pointer}
+.trial-logos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.trial-fonts{display:flex;flex-wrap:wrap;gap:6px}
+.trial-opt{min-height:36px;padding:6px 10px;border:1px solid var(--bench-line,#CFE2F3);border-radius:10px;background:#fff;color:inherit;font-size:14px;cursor:pointer}
+.trial-logos .trial-opt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;color:#1466B0}
+.trial-logos .trial-opt span{font:500 12px/1.2 var(--sans);color:var(--ink,#0c2136);text-align:center}
+.trial-logos svg{width:34px;height:34px}
+.trial-logos svg .acc{stroke:var(--ice,#5db7fb)}
+.trial-logos svg .dot{fill:#fff}
+.trial-logos svg .dot.acc{fill:var(--ice,#5db7fb)}
+.trial-opt.on{border-color:#1466B0;background:var(--bench,#EAF4FD);box-shadow:inset 0 0 0 1px #1466B0}
+.trial-now{margin:14px 0 4px}
+.trial-hint{margin:0 0 10px;color:var(--muted,#55708B);font-size:13px}
+.trial-reset{min-height:36px;padding:0 12px;border:1px solid var(--bench-line,#CFE2F3);border-radius:10px;background:#fff;color:var(--bench-ink,#28486A);font:500 13px/1 var(--sans);cursor:pointer}
+@media (max-width:520px){.trial-toggle{bottom:12px;right:12px}.trial-panel{right:12px;bottom:60px}}
