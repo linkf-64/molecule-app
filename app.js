@@ -140,6 +140,7 @@ const state = {
   hl: null, // { results, atomColor: Map(index→colour), bondColor: Map(key→colour) }
   sview: '3d',          // structure view: '3d', 'skeletal', 'displayed' or 'condensed' (struct2d.js)
   cid: null, smiles: null, sdf2d: null,
+  local: false,         // true: the molecule came from a local file (filedrop.js), not PubChem
   flat: null,           // { key, mol } or { key, err }: the 2D record of the current compound
   flatZoom: 1,
   bondColors: (() => { try { return localStorage.getItem('mv-bondcolors') === '1'; } catch { return false; } })()
@@ -333,6 +334,7 @@ async function fetch2d() {
     const sdf = await getText(`${CACTUS}/${encodeURIComponent(state.smiles)}/file?format=sdf`);
     if (/V2000/.test(sdf)) return sdf;
   }
+  if (state.local) throw new Error('2D views need a 2D record. This local file has 3D coordinates only, so search PubChem for the compound to see its 2D views.');
   throw new Error('No 2D structure is available for this compound.');
 }
 
@@ -422,7 +424,7 @@ function renderLegend() {
 function renderFacts(f, extra) {
   $('title').textContent = f.Title || extra.query;
   const rows = [
-    ['IUPAC name', iupacName(f), true],
+    ['IUPAC name', state.local ? null : iupacName(f), true],
     ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
     ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true, 'formula'],
     ['Molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
@@ -628,44 +630,13 @@ async function show(query, { cid: forcedCid } = {}) {
     ]);
     if (job !== state.loading) return;
 
-    viewer.clear();
-    state.model = viewer.addModel(struct.sdf, 'sdf', { keepH: true });
-    state.atoms = viewer.selectedAtoms({});
-    state.byIndex = new Map(state.atoms.map(a => [a.index, a]));
-    state.bonds = analyseBonds(state.atoms);
-    const extras = parseSdfExtras(struct.sdf);
-    state.charge = extras.charge;
-    const deloc = detectDelocalised(state.atoms, state.bonds, state.charge);
-    state.bonds.forEach((bd, k) => { bd.deloc = deloc.has(k); });   // order stays 1 or 2 (other modules use it)
-    state.isoRecord = extras.iso;
-    state.iso = new Map(extras.iso);
-    state.parts = separateIons(state.atoms, state.bonds, extras.charge).length;
-    syncAtomIsotopes();
-    viewer.setHoverable({}, true, onHover, onUnhover);
-    state.molKey = `${job}:${query}`;   // new key → Studio re-fits its camera
-    renderLegend();
-    applyHighlight();          // keeps the current highlight query for the new molecule
-    viewer.zoomTo();
-    viewer.zoom(1.0);
-    viewer.render();
-    state.facts = facts; state.extra = { ...res, query, src: struct.src };
-    state.cid = cid || null; state.smiles = res.smiles || facts.SMILES || null;
-    state.sdf2d = struct.dim === '2D' ? struct.sdf : null;
-    state.sdf = struct.sdf;   // the loaded record (molApp.sdf(), export)
-    renderFlat();
-    state.parentName = undefined;
-    if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
-    else if (facts.SMILES) {
-      fetchParentName(facts.SMILES)
-        .then(n => { if (job === state.loading) { state.parentName = n; renderFacts(state.facts, state.extra); } })
-        .catch(() => { if (job === state.loading) { state.parentName = null; renderFacts(state.facts, state.extra); } });
-    } else state.parentName = null;
-    renderFacts(state.facts, state.extra);
-    renderIsotopes();
-    setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.'
-      : struct.generated ? 'This 3D model was made in your browser. It shows one possible shape of a flexible molecule.' : '');
-    try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
-    dispatchEvent(new CustomEvent('molecule-loaded', { detail: { query, cid: state.cid } }));
+    showStructure(job, {
+      text: struct.sdf, format: 'sdf', key: `${job}:${query}`, facts, extra: { ...res, query, src: struct.src },
+      cid: cid || null, smiles: res.smiles || facts.SMILES || null, sdf2d: struct.dim === '2D' ? struct.sdf : null, sdf: struct.sdf,
+      status: struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.'
+        : struct.generated ? 'This 3D model was made in your browser. It shows one possible shape of a flexible molecule.' : '',
+      hash: '#' + encodeURIComponent(query), query
+    });
 
     if (res.cids.length > 1) {
       const t = await fetchTitles(res.cids.slice(1, 8)).catch(() => []);
@@ -682,6 +653,91 @@ async function show(query, { cid: forcedCid } = {}) {
   } finally {
     if (job === state.loading) $('go').disabled = false;
   }
+}
+
+// The structure is known: show it and fill the side panel. Used by show()
+// (PubChem) and molApp.loadText() (a local file, filedrop.js).
+// o: { text, format ('sdf', 'mol2', 'xyz' or 'pdb'), key, facts, extra, cid,
+//      smiles, sdf2d, sdf, status, hash, query, local }
+function showStructure(job, o) {
+  viewer.clear();
+  state.model = viewer.addModel(o.text, o.format, { keepH: true });
+  state.atoms = viewer.selectedAtoms({});
+  state.byIndex = new Map(state.atoms.map(a => [a.index, a]));
+  state.bonds = analyseBonds(state.atoms);
+  const extras = o.format === 'sdf' ? parseSdfExtras(o.text) : { charge: new Map(), iso: new Map() };
+  state.charge = extras.charge;
+  const deloc = detectDelocalised(state.atoms, state.bonds, state.charge);
+  state.bonds.forEach((bd, k) => { bd.deloc = deloc.has(k); });   // order stays 1 or 2 (other modules use it)
+  state.isoRecord = extras.iso;
+  state.iso = new Map(extras.iso);
+  state.parts = separateIons(state.atoms, state.bonds, extras.charge).length;
+  syncAtomIsotopes();
+  viewer.setHoverable({}, true, onHover, onUnhover);
+  state.molKey = o.key;   // new key → Studio re-fits its camera
+  renderLegend();
+  applyHighlight();          // keeps the current highlight query for the new molecule
+  viewer.zoomTo();
+  viewer.zoom(1.0);
+  viewer.render();
+  const facts = o.facts;
+  state.facts = facts; state.extra = o.extra;
+  state.cid = o.cid; state.smiles = o.smiles;
+  state.sdf2d = o.sdf2d;
+  state.sdf = o.sdf;   // the loaded record (molApp.sdf(), export)
+  state.local = !!o.local;
+  renderFlat();
+  state.parentName = undefined;
+  if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
+  else if (facts.SMILES) {
+    fetchParentName(facts.SMILES)
+      .then(n => { if (job === state.loading) { state.parentName = n; renderFacts(state.facts, state.extra); } })
+      .catch(() => { if (job === state.loading) { state.parentName = null; renderFacts(state.facts, state.extra); } });
+  } else state.parentName = null;
+  renderFacts(state.facts, state.extra);
+  renderIsotopes();
+  setStatus(o.status);
+  try { history.replaceState(null, '', o.hash || location.pathname + location.search); } catch {}
+  dispatchEvent(new CustomEvent('molecule-loaded', { detail: { query: o.query, cid: state.cid, local: state.local } }));
+}
+
+// A structure file from the user's computer. filedrop.js (window.FileDrop)
+// checks it and builds the facts. No network call sends the text.
+// Resolves to the number of atoms; rejects with a message for the user.
+async function loadText(text, format, name) {
+  const fd = window.FileDrop;
+  const info = fd ? fd.inspect(text, format, name) : { format, title: name, note: '' };   // throws if not usable
+  const job = ++state.loading;   // a running search is stale now
+  $('go').disabled = false;
+  await loadIsotopeData().catch(() => {});   // atomic weights for the molar mass
+  if (job !== state.loading) return 0;
+  // Read the file in a separate model first: a file without atoms keeps the current molecule.
+  const probe = viewer.addModel(text, info.format, { keepH: true });
+  const atoms = probe.selectedAtoms({});
+  const facts = fd ? fd.localFacts(atoms, info) : { Title: info.title };
+  viewer.removeModel(probe);
+  const n = atoms.length;
+  if (!n) { viewer.render(); throw new Error(`Could not read any atoms from ${name}.`); }
+  $('q').value = '';
+  renderAlts([], '');
+  showStructure(job, {
+    text, format: info.format, key: `${job}:file:${name}`, local: true,
+    facts, extra: { query: info.title, how: 'local file', src: info.src || name },
+    cid: null, smiles: null, sdf: info.format === 'sdf' ? text : null,
+    sdf2d: info.format === 'sdf' && isFlatMolfile(text) ? text : null,
+    status: `Loaded ${name} (${n} ${n === 1 ? 'atom' : 'atoms'}) from your computer. Nothing was uploaded.` + (info.note ? ' ' + info.note : ''),
+    hash: '', query: info.title
+  });
+  return n;
+}
+// True if every z coordinate in the first molfile record is 0 (a 2D drawing).
+function isFlatMolfile(text) {
+  const lines = String(text).split(/\r?\n/);
+  const m = /^\s*(\d+)/.exec(lines[3] || '');
+  if (!m || !/V2000/.test(lines[3])) return false;
+  const n = +m[1];
+  for (let i = 0; i < n; i++) if (Math.abs(parseFloat((lines[4 + i] || '').slice(20, 30))) > 1e-4) return false;
+  return n > 0;
 }
 
 // Hover: name of the atom and what it is bonded to.
@@ -854,8 +910,10 @@ window.molApp = {
   current: () => ({
     query: $('q').value.trim(), title: state.model ? $('title').textContent : '', cid: state.cid, smiles: state.smiles,
     sview: state.sview, style: state.style, renderer: state.renderer, hl: $('hl').value.trim(),
-    iso: new Map(state.iso), atoms: state.atoms, bonds: state.bonds, loaded: !!state.model
+    iso: new Map(state.iso), atoms: state.atoms, bonds: state.bonds, loaded: !!state.model, local: state.local
   }),
+  // A structure file as text: format 'sdf', 'mol2', 'xyz', 'pdb' (or null: detect). Returns a Promise.
+  loadText: (text, format, name) => loadText(text, format, name),
   sdf: () => state.sdf || null,
   canvas: () => useStudio() ? document.querySelector('#studio canvas') : document.querySelector('#viewer canvas'),
   setSview: v => setSview(v),
