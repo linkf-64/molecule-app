@@ -180,10 +180,7 @@ function swapAtom(mol, index, to) {
   const vals = valences(to, charge);
   if (!vals) return { ok: false, error: `${nameOf(to)} has no fixed valence. Swap works with main-group elements only.` };
   const v = vals.find(x => x >= sum);
-  if (v == null) {
-    const max = vals[vals.length - 1];
-    return { ok: false, error: `${nameOf(to)} forms at most ${max} ${max === 1 ? 'bond' : 'bonds'} here, but atom ${num} has ${sum}. Choose another element.` };
-  }
+  if (v == null) return { ok: false, error: valenceError(to, charge, vals, sum, num) };
 
   const idx = new Map(), out = [];
   atoms.forEach((a, i) => {
@@ -201,12 +198,30 @@ function swapAtom(mol, index, to) {
   return { ok: true, smiles: writeSmiles(out, outBonds), from, to, h: v - sum, index };
 }
 
+// Why the new element cannot take the bonds of the atom. A charged atom keeps
+// its charge, so the message names the charge: N+ → C+ needs a 4-bond C+.
+function valenceError(to, charge, vals, sum, num) {
+  const bonds = n => `${n} ${n === 1 ? 'bond' : 'bonds'}`;
+  const max = vals.length ? vals[vals.length - 1] : 0;
+  if (!charge) return `${nameOf(to)} forms at most ${bonds(max)} here, but atom ${num} has ${sum}. Choose another element.`;
+  const c = (charge > 0 ? '+' : '−') + Math.abs(charge);
+  const can = max ? `forms at most ${bonds(max)}` : 'forms no bonds';
+  return `Atom ${num} has a charge of ${c}, and the swap keeps it. ${nameOf(to)} with a charge of ${c} ${can}, but atom ${num} has ${sum}. Choose another element.`;
+}
+
+// Status after "Undo swap": the atom has its old element again.
+const undoText = (index, from, title) => `Undo: atom ${index + 1} is ${from} again. Now showing ${title || 'the previous molecule'}.`;
+
 const statusText = (index, from, to) => `Swapped atom ${index + 1}: ${from} → ${to}. Building the new model…`;
 const bannerText = (index, elem) => `Choose the new element for atom ${index + 1}, ${nameOf(elem).toLowerCase()} (${elem})`;
 
 const api = { VALENCE, valences, parseMolfile, writeSmiles, swapAtom, statusText, bannerText, nameOf };
 root.SwapCore = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
+
+// Added after the api object (separate lines, so other changes to it merge cleanly).
+api.undoText = undoText;
+api.valenceError = valenceError;
 
 // ---------- 2. browser UI ----------
 
@@ -220,6 +235,9 @@ const app = () => window.molApp;
 const studio = () => window.Studio;
 const studioActive = () => !!studio() && app()?.current().renderer === 'studio';
 const curView = () => document.querySelector('[data-view].on')?.dataset.view || 'molecule';
+// Name of the shown molecule. A structure without a PubChem name has its
+// "smiles:…" query as the title: that is no name for a status message.
+const shownName = () => { const t = app()?.title() || ''; return /^smiles:/i.test(t) ? '' : t; };
 
 function init() {
   const btn = $('swapBtn');
@@ -264,7 +282,7 @@ function init() {
   document.querySelector('[data-view="molecule"]')?.addEventListener('click', () => { if (pick) endPick(); });
   addEventListener('molecule-loaded', e => {
     if (pending && e.detail?.query === pending.query) {
-      app().setStatus(`Swapped atom ${pending.index + 1}: ${pending.from} → ${pending.to}. Now showing ${app().title() || 'the new molecule'}.`);
+      app().setStatus(`Swapped atom ${pending.index + 1}: ${pending.from} → ${pending.to}. Now showing ${shownName() || 'the new molecule'}.`);
     }
     pending = null;
     if (on) fillAtoms();
@@ -331,6 +349,7 @@ function startPick(atom) {
   // then put the focus on the tile of the current element (arrow keys, Enter).
   let tries = 0;
   const focusTile = () => {
+    if (!pick) return;   // cancelled before the table showed: no focus change, no scroll
     const tile = !$('tableView').hidden && document.querySelector(`#ptGrid .el[data-sym="${pick?.elem}"]`);
     if (!tile && ++tries < 60) return requestAnimationFrame(focusTile);
     $('tableView').scrollTop = 0; scrollTo(0, 0);
@@ -346,16 +365,22 @@ function endPick() {
 }
 
 // Back to the molecule view. The switch can run inside a view transition, and
-// a transition that is still running can swallow it: check, and click again.
+// a transition that is still running can swallow it. A cancel just after the
+// pick can also come before the table transition has shown the table: then the
+// molecule view seems to be on, and the table comes a few frames later. So the
+// molecule view must stay on for 12 frames in a row; else click again.
+// A new pick stops the check.
 function showMolecule(then) {
   const tab = document.querySelector('[data-view="molecule"]');
-  let tries = 0;
+  const shown = () => !document.querySelector('.layout').hidden && curView() === 'molecule';
+  let tries = 0, stable = 0;
   const check = () => {
-    if (!document.querySelector('.layout').hidden) return then?.();
-    if (++tries % 20 === 0 && curView() !== 'molecule') tab.click();
-    if (tries < 120) requestAnimationFrame(check);
+    if (pick) return;   // a new pick started meanwhile: it owns the view now
+    if (shown()) { if (++stable >= 12) return then?.(); }
+    else { stable = 0; if (tries % 15 === 0) tab.click(); }
+    if (++tries < 240) requestAnimationFrame(check);
   };
-  if (curView() !== 'molecule' || document.querySelector('.layout').hidden) tab.click();
+  if (!shown()) tab.click();
   requestAnimationFrame(check);
 }
 
@@ -385,6 +410,7 @@ async function choose(sym) {
   showMolecule();
   const query = 'smiles:' + smiles;
   pending = { query, index: r.index, from: r.from, to: r.to };
+  undoNext = snapshot(query, r);
   app().load(query);
   app().setStatus(statusText(r.index, r.from, r.to));
 }
@@ -404,6 +430,98 @@ function canon(smiles) {
     worker.postMessage({ id, type: 'canon', smiles });
   });
 }
+
+// ---------- undo swap (one level) ----------
+// Before a swap loads, snapshot() keeps what is needed to show the previous
+// molecule again: its query (or the local file text), isotopes, highlight,
+// structure view and model style. The "Undo swap" button shows when the swap
+// has loaded. A new search, a file or a second swap replaces it.
+let undo = null, undoNext = null, undoing = null, lastLoad = null, undoWatch = null;
+
+function snapshot(swapQuery, r) {
+  const cur = app().current();
+  const local = !!cur.local;
+  if (local && !app().sdf()) return null;
+  const query = lastLoad && !lastLoad.local ? lastLoad.query : cur.query;
+  if (!local && !query) return null;
+  return {
+    swapQuery, index: r.index, from: r.from, to: r.to,
+    local, query, sdf: local ? app().sdf() : null, name: (lastLoad?.query || cur.title || 'molecule') + '.sdf',
+    title: shownName(), iso: new Map(cur.iso), hl: cur.hl, sview: cur.sview, style: cur.style
+  };
+}
+
+function showUndo() {
+  const b = $('swapUndo');
+  if (!b) return;
+  b.hidden = !undo;
+  if (undo) b.title = `Show ${undo.title || 'the previous molecule'} again (atom ${undo.index + 1} back to ${undo.from})`;
+}
+
+function stopWatch() { undoWatch?.disconnect(); undoWatch = null; }
+
+function runUndo() {
+  const u = undo;
+  if (!u || undoing) return;
+  undo = null; undoing = u;
+  showUndo();
+  $('swapBtn')?.focus();   // the Undo button hides: keep the focus near it
+  if (pick) endPick();
+  app().setStatus(`Undo: loading ${u.title || 'the previous molecule'}…`);
+  const failed = msg => {
+    if (undoing !== u) return;
+    undoing = null; stopWatch();
+    undo = u; showUndo();
+    if (msg) app().setStatus(msg, true);
+  };
+  if (u.local) { app().loadText(u.sdf, 'sdf', u.name).catch(e => failed(e?.message || 'Could not show the previous molecule again.')); return; }
+  // run() gives no promise: an error status while the undo loads means it failed.
+  const st = $('status');
+  stopWatch();
+  undoWatch = new MutationObserver(() => { if (st.classList.contains('err')) failed(); });
+  undoWatch.observe(st, { attributes: true, attributeFilter: ['class'] });
+  app().load(u.query);
+}
+
+// The previous molecule is back: put back its isotopes, highlight, view and style.
+function restore(u) {
+  const a = app(), cur = a.current();
+  if (cur.style !== u.style) a.setStyle(u.style);
+  for (const i of cur.iso.keys()) if (!u.iso.has(i)) a.setIsotopeAt(i, null);
+  for (const [i, A] of u.iso) if (cur.iso.get(i) !== A) a.setIsotopeAt(i, A);
+  if (a.current().hl !== u.hl) a.highlight(u.hl);
+  if (cur.sview !== u.sview) a.setSview(u.sview);
+  a.setStatus(undoText(u.index, u.from, shownName() || u.title));
+}
+
+function initUndo() {
+  const seg = $('swapBtn')?.closest('.seg');
+  if (!seg || $('swapUndo')) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'swapUndo';
+  b.className = 'swap-undo';
+  b.textContent = 'Undo swap';
+  b.hidden = true;
+  seg.appendChild(b);
+  b.addEventListener('click', runUndo);
+  addEventListener('molecule-loaded', e => {
+    const d = e.detail || {};
+    const u = undoing;
+    if (u) {
+      undoing = null; stopWatch();
+      if (u.local ? d.local : d.query === u.query) restore(u);
+    }
+    if (undoNext && !d.local && d.query === undoNext.swapQuery) undo = undoNext;
+    else undo = null;
+    undoNext = null;
+    lastLoad = { query: d.query, local: !!d.local };
+    showUndo();
+  });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUndo);
+else initUndo();
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();
