@@ -214,6 +214,19 @@ function evaluateQuery(query, atoms, bonds) {
   const byIndex = new Map(atoms.map(a => [a.index, a]));
   let ringKeys = null;
   return terms.map((term, i) => {
+    if (term === 'SMARTS match' && globalThis.matchedAtoms?.has(atoms)) {
+      return {term, label:'matched', color:HIGHLIGHT_COLORS[0],
+        atoms:globalThis.matchedAtoms.get(atoms), bonds:[]};
+    }
+    // Re-evaluate by group name so shared links never reuse stale atom indices.
+    if (/^group: /i.test(term) && globalThis.MoleculeScience) {
+      const label = term.slice(7);
+      const matches = globalThis.MoleculeScience.analyze({atoms,bonds})
+        .filter(g => g.label.toLowerCase() === label.toLowerCase());
+      const selected = new Set(matches.flatMap(g => g.indices));
+      return {term, label, color:HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length],
+        atoms:selected, bonds:bonds.filter(b => selected.has(b.a) && selected.has(b.b))};
+    }
     const p = parseTerm(term);
     const color = HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length];
     if (!p) return { term, unknown: true, color, atoms: new Set(), bonds: [] };

@@ -6,10 +6,10 @@
 // - other app files (data/*.json, workers, Google Fonts CSS): network first.
 // Change VERSION to drop every old copy.
 
-const VERSION = 'v1';
+const VERSION = 'v3';
 const CACHE = 'molapp-shell-' + VERSION;
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
-const EXTRA = ['./', 'index.html', 'data/elements.json', 'data/isotopes.json', 'gen3d-worker.js', 'geom3d.js'];
+const EXTRA = ['lab.js?v=1','lab.css?v=1','sketch.js?v=1','rdkit-tools.js?v=1','surface.js', 'science.js?v=1', 'mesh.js?v=1', './', 'index.html', 'data/elements.json', 'data/isotopes.json', 'gen3d-worker.js', 'geom3d.js'];
 
 // On install, save index.html and every script/stylesheet it names.
 self.addEventListener('install', e => {

@@ -56,5 +56,30 @@ check('mol record CRLF', S.firstMolRecord(sdf.replace(/\n/g, '\r\n')).endsWith('
 check('mol record missing', S.firstMolRecord('no end') === null && S.firstMolRecord(null) === null);
 check('file base', S.fileBase('Citric Acid') === 'citric-acid' && S.fileBase('  ') === 'molecule' && S.fileBase('2-(Acetyloxy)benzoic acid') === '2-acetyloxy-benzoic-acid', S.fileBase('2-(Acetyloxy)benzoic acid'));
 
+// Classic background removal preserves enclosed pixels and atom colours.
+const frame = new Uint32Array([1,1,1,1,1, 1,2,2,2,1, 1,2,1,2,1, 1,2,2,2,1, 1,1,1,1,1]);
+S.clearEdges(new Uint8ClampedArray(frame.buffer), 5);
+check('clear connected background', frame[0] === 0 && frame[24] === 0 && frame[12] === 1 && frame[6] === 2);
+
+const title = '</script><script>alert(1)</script>';
+const html = S.interactiveHtml(title, sdf.replace('caffeine', title), 'line');
+check('HTML escapes script tags', !html.includes(title) && !html.includes('PUBCHEM_COMPOUND_CID'));
+const elements = { reset: {}, help: {}, model: {} };
+let model, style, restored;
+const viewer = {
+  addModel: text => model = text, setStyle: (_, value) => style = value,
+  zoomTo() {}, render() {}, getView: () => [42], setView: value => restored = value
+};
+vm.runInNewContext(html.split('<script>')[1].split('</script>')[0], {
+  document: { querySelector: () => elements, getElementById: id => elements[id] },
+  $3Dmol: { createViewer: () => viewer }
+});
+elements.reset.onclick();
+check('viewer loads first record and style', model === mol.replace('caffeine', title) && j(style) === '{"line":{}}');
+check('viewer restores initial view', restored[0] === 42);
+let rejected = false;
+try { S.interactiveHtml('empty', null); } catch { rejected = true; }
+check('HTML rejects missing structure', rejected);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

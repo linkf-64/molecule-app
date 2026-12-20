@@ -1,4 +1,4 @@
-// Share links and export (PNG, SDF, MOL).
+// Share links and export (PNG, HTML, SDF, MOL).
 //
 // Hash format (backward compatible: a plain "#caffeine" still works):
 //   #<query>?view=skeletal&style=glass&r=classic&hl=C%3DO&iso=3:2,4:2
@@ -85,7 +85,59 @@ function fileBase(title) {
   return s || 'molecule';
 }
 
-const core = { parseHash, formatHash, firstMolRecord, fileBase, VIEWS, STYLES, RENDERERS, DEFAULTS };
+// Classic exposes only the composite frame. Remove connected background pixels.
+function clearEdges(data, width) {
+  const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+  const bg = pixels[0];
+  if (!bg) return;
+  const queue = new Uint32Array(pixels.length);
+  let end = 0;
+  function visit(i) {
+    if (pixels[i] !== bg) return;
+    pixels[i] = 0;
+    queue[end++] = i;
+  }
+  visit(0);
+  for (let n = 0; n < end; n++) {
+    const i = queue[n];
+    if (i % width) visit(i - 1);
+    if ((i + 1) % width) visit(i + 1);
+    visit(i - width);
+    visit(i + width);
+  }
+}
+
+function interactiveHtml(title, sdf, style) {
+  const record = firstMolRecord(sdf);
+  if (!record) throw new Error('No structure record to export.');
+  const styles = {
+    sphere: { sphere: {} }, stick: { stick: {} }, line: { line: {} },
+    glass: { sphere: { opacity: 0.55 }, stick: {} },
+    ballstick: { sphere: { scale: 0.3 }, stick: { radius: 0.15 } }
+  };
+  const data = JSON.stringify([title, record, styles[style] || styles.ballstick]).replace(/</g, '\\u003c');
+  return `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Molecule</title>
+<style>body{font:16px system-ui;margin:1rem}#model{position:relative;height:75vh}</style>
+<h1></h1><p id="help">This viewer requires internet access and WebGL.</p>
+<div id="model"></div><button id="reset">Reset view</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.4.0/3Dmol-min.js"></script>
+<script>
+const [title, record, style] = ${data};
+document.title = document.querySelector('h1').textContent = title || 'Molecule';
+const viewer = $3Dmol.createViewer(document.getElementById('model'), {backgroundColor:'white'});
+viewer.addModel(record, 'sdf');
+viewer.setStyle({}, style);
+viewer.zoomTo();
+viewer.render();
+const initial = viewer.getView();
+document.getElementById('reset').onclick = () => viewer.setView(initial);
+document.getElementById('help').textContent = 'Drag to rotate. Scroll to zoom.';
+</script></html>`;
+}
+
+const core = { interactiveHtml, clearEdges, parseHash, formatHash, firstMolRecord, fileBase, VIEWS, STYLES, RENDERERS, DEFAULTS };
 root.MolShare = core;
 if (typeof module !== 'undefined' && module.exports) module.exports = core;
 if (typeof document === 'undefined') return;
@@ -140,7 +192,7 @@ function isoChanged(cur) {
 function shareUrl() {
   const c = app().current();
   const query = loadedQuery || c.query || (c.cid ? 'cid:' + c.cid : '');
-  const hash = formatHash({ query, view: c.sview, style: c.style, r: c.renderer, hl: c.hl, iso: isoChanged(c.iso) ? c.iso : null });
+  const hash = formatHash({ query, view: c.sview, style: c.style, r: c.renderer, hl: c.hl === 'SMARTS match' ? '' : c.hl, iso: isoChanged(c.iso) ? c.iso : null });
   return location.href.split('#')[0] + hash;
 }
 
@@ -204,10 +256,23 @@ function onWhite(img, w, h) {
 const loadImg = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('image')); i.src = src; });
 const toPng = cv => new Promise(ok => cv.toBlob(ok, 'image/png'));
 
-async function png3d() {
+async function png3d(transparent) {
   const m = app(), c = m.current();
   let src;
-  if (c.renderer === 'studio' && window.Studio?.snapshot) src = window.Studio.snapshot('image/png');
+  const studio = c.renderer === 'studio' && window.Studio?.snapshot;
+  if (studio && transparent) {
+    const css = document.documentElement.style;
+    const old = css.getPropertyValue('--stage-clear');
+    const priority = css.getPropertyPriority('--stage-clear');
+    try {
+      css.setProperty('--stage-clear', '1', 'important');
+      window.Studio.setBackground();
+      src = window.Studio.snapshot('image/png');
+    } finally {
+      css.setProperty('--stage-clear', old, priority);
+      window.Studio.setBackground();
+    }
+  } else if (studio) src = window.Studio.snapshot('image/png');
   else {
     const cv = m.canvas();
     if (!cv) throw new Error('No 3D canvas.');
@@ -216,10 +281,22 @@ async function png3d() {
   }
   const img = await loadImg(src);
   if (blankCanvas(img)) throw new Error('The 3D frame came back blank.');
+  if (transparent && studio) return dataUrlBlob(src);
+  if (transparent) {
+    const cv = document.createElement('canvas');
+    cv.width = img.naturalWidth;
+    cv.height = img.naturalHeight;
+    const g = cv.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const frame = g.getImageData(0, 0, cv.width, cv.height);
+    clearEdges(frame.data, cv.width);
+    g.putImageData(frame, 0, 0);
+    return toPng(cv);
+  }
   return toPng(onWhite(img, img.naturalWidth, img.naturalHeight));
 }
 
-async function png2d() {
+async function png2d(transparent) {
   const flat = document.getElementById('flat');
   const svg = flat.querySelector('.sheet svg');
   const scale = 2;
@@ -234,7 +311,7 @@ async function png2d() {
     const cv = document.createElement('canvas');
     cv.width = w + 2 * pad; cv.height = h + 2 * pad;
     const g = cv.getContext('2d');
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height);
+    if (!transparent) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height); }
     g.drawImage(img, pad, pad, w, h);
     return toPng(cv);
   }
@@ -250,7 +327,7 @@ async function png2d() {
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(w + 2 * pad); cv.height = Math.ceil(hs.reduce((a, b) => a + b, 0) + gap * (lines.length - 1) + 2 * pad);
   const g = cv.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height);
+  if (!transparent) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height); }
   g.textAlign = 'center'; g.textBaseline = 'middle';
   let y = pad;
   lines.forEach((l, k) => {
@@ -261,14 +338,14 @@ async function png2d() {
   return toPng(cv);
 }
 
-async function exportPng() {
+async function exportPng(transparent = false) {
   const m = app(), c = m?.current();
   if (!c?.loaded) return status('Load a molecule first.', true);
   try {
     const flat = c.sview !== '3d';
-    const blob = await (flat ? png2d() : png3d());
+    const blob = await (flat ? png2d(transparent) : png3d(transparent));
     if (!blob) throw new Error('Could not make the PNG.');
-    const name = `${fileBase(c.title)}${flat ? '-' + c.sview : ''}.png`;
+    const name = `${fileBase(c.title)}${flat ? '-' + c.sview : ''}${transparent ? '-transparent' : ''}.png`;
     download(name, blob);
     status(`Saved ${name}.`);
   } catch (e) {
@@ -287,10 +364,85 @@ function exportText(kind) {
   status(`Saved ${name}.`);
 }
 
+function installGroups() {
+  const box = document.createElement('section');
+  box.id = 'functionalGroups';
+  document.getElementById('facts').after(box);
+  function update() {
+    const state = app()?.current();
+    const counts = new Map();
+    for (const {label} of root.MoleculeScience.analyze(state))
+      counts.set(label, (counts.get(label) || 0) + 1);
+    box.hidden = !counts.size;
+    box.replaceChildren();
+    if (box.hidden) return;
+    const title = document.createElement('h3');
+    title.textContent = 'Functional groups';
+    const row = document.createElement('div');
+    row.className = 'legend';
+    for (const [label, count] of counts) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip';
+      button.dataset.hl = 'group: ' + label;
+      button.classList.toggle('on', state.hl.toLowerCase() === button.dataset.hl.toLowerCase());
+      button.textContent = label + ' × ' + count;
+      row.append(button);
+    }
+    const hint = document.createElement('p');
+    hint.className = 'tip';
+    hint.textContent = 'Select a group to highlight it. Bond patterns can misidentify ions or incomplete structures.';
+    box.append(title, row, hint);
+  }
+  addEventListener('molecule-loaded', update);
+  update();
+}
+
 function wire() {
+  import('./lab.js?v=1').catch(() => status('Molecule tools unavailable.', true));
+  import('./science.js?v=1').then(installGroups).catch(() => status('Group analysis unavailable.', true));
   const on = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
   on('copyLinkBtn', copyLink);
-  on('pngBtn', exportPng);
+  on('pngBtn', () => exportPng());
+  const png = document.getElementById('pngBtn');
+  if (png) {
+    function add(id, label, title, click) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = id;
+      btn.textContent = label;
+      btn.title = title;
+      btn.addEventListener('click', click);
+      return btn;
+    }
+    for (const format of ['stl', 'obj']) {
+      png.parentElement.append(add(format+'Btn', format.toUpperCase(), '3D model in angstroms. Check scale and join shells before print.', async () => {
+        const state = app()?.current();
+        if (!state?.loaded) return status('Load a molecule first.', true);
+        try {
+          await import('./mesh.js?v=1');
+          const name = fileBase(state.title) + '.' + format;
+          download(name, root.MoleculeMesh.export(state, format));
+          status('Saved ' + name + '. Check scale and join shells before print.');
+        } catch (e) { status('Mesh export failed. ' + e.message, true); }
+      }));
+    }
+    png.after(
+      add('transparentPngBtn', 'Transparent PNG', 'Classic may leave background edges. Use Studio for best results.', () => exportPng(true)),
+      add('htmlBtn', 'HTML', 'Interactive 3D structure. Requires internet access and WebGL.', () => {
+        const c = app()?.current();
+        if (!c?.loaded) return status('Load a molecule first.', true);
+        try {
+          const html = interactiveHtml(c.title, app().sdf(), c.style);
+          const name = fileBase(c.title) + '.html';
+          download(name, new Blob([html], { type: 'text/html;charset=utf-8' }));
+          status('Saved ' + name + '. The viewer requires internet access and WebGL.');
+        } catch (e) {
+          status('Could not export HTML: ' + e.message, true);
+        }
+      })
+    );
+  }
   on('sdfBtn', () => exportText('sdf'));
   on('molBtn', () => exportText('mol'));
 }
