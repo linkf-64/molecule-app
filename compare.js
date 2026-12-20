@@ -323,7 +323,7 @@ openBtn?.setAttribute('aria-controls', 'compare');
 openBtn?.setAttribute('aria-expanded', 'false');
 openBtn?.addEventListener('click', () => (panes && !closeTimer ? close() : open()));
 closeBtn.addEventListener('click', close);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && panes && !closeTimer) { e.preventDefault(); close(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && panes && !closeTimer) { e.preventDefault(); e.stopPropagation(); close(); } });
 form.addEventListener('submit', e => { e.preventDefault(); if (panes) loadRight(input.value); });
 linkBtn.addEventListener('click', () => {
   linked = !linked;

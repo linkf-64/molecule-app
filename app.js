@@ -541,7 +541,7 @@ function setIsotope(sym, val) {
 function syncAtomIsotopes() { for (const a of state.atoms) a.massNumber = state.iso.get(a.index); }
 function isotopesChanged() {
   syncAtomIsotopes();
-  if (state.hl) applyHighlight();
+  if (state.hl) applyHighlight(state.hl.query);
   renderIsotopes();
   if (state.facts) renderFacts(state.facts, state.extra);
   render();
@@ -577,7 +577,7 @@ function applyHighlight(query) {
       $('hydrogensBtn').setAttribute('aria-pressed', 'true');
     }
   }
-  state.hl = { results, atomColor: atomCol, bondColor: bondCol };
+  state.hl = { query: q, results, atomColor: atomCol, bondColor: bondCol };
   $('hlResult').innerHTML = results.map(r => {
     if (r.unknown) return `<span class="miss">“${esc(r.term)}” is not an element or bond type</span>`;
     const n = r.isBond ? r.bonds.length : r.atoms.size;
@@ -607,8 +607,9 @@ function delocResult(r) {
   return r;
 }
 
+// Chips follow the applied highlight, not unsent text in the field.
 function markChips() {
-  const q = $('hl').value.toLowerCase();
+  const q = (state.hl?.query || '').toLowerCase();
   document.querySelectorAll('.chip[data-hl]').forEach(c => {
     const on = !!q && q.split(',').map(s => s.trim()).includes(c.dataset.hl.toLowerCase());
     c.classList.toggle('on', on);
