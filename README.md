@@ -10,7 +10,7 @@ A web app that makes a 3D model of a chemical from the name that you type.
 - A compound with no 3D record (for example semaglutide) shows as a flat 2D layout, with bonds scaled to 1.5 Å.
 - Has 2 renderers: Studio (Three.js, the default) and Classic (3Dmol.js).
 - Has a periodic table with all 118 elements (IUPAC 2021 layout).
-- Has 6 themes in the header picker: Lab bench (default), Midnight terminal, Field notebook, High voltage, Blueprint and Periodic pop. The app keeps the choice. Add `?theme=voltage` (or another theme id) to the address to open a theme for one visit. The 3D stage colour follows the theme in both renderers.
+- Uses the Cryo look: white surfaces, a white-to-ice-blue gradient stage and light-blue accents. Cryo sets `--stage-clear:1`, so the Studio canvas is see-through and the stage gradient shows; Classic keeps a solid ice-blue colour.
 - Shows charges on atoms (N⁺ in ammonium). Shows salts such as sodium chloride as separate ions, 2.8 Å apart, with no covalent bond.
 - Has an isotope picker for each element. The app calculates the molar mass again and shows the isotope on the atom label (for example ²H). "Reset" goes back to the record (heavy water keeps ²H) or to natural composition.
 - Shows the IUPAC name. For isotope records and for picked isotopes, the app makes the IUPAC isotope name from the parent name: `(²H₂)oxidane` for heavy water, `(²H₆)benzene` (IUPAC 2013, P-82). The formula shows the nuclides, for example `²H₂O`.
@@ -30,8 +30,7 @@ The app must run from a web server, because it gets data from PubChem, OPSIN and
 |---|---|
 | `index.html` | Page layout |
 | `style.css` | Styles (the Lab bench theme; all colours are custom properties) |
-| `themes.css` | The other 5 themes. Three use design tokens from getdesign.md analyses (Midjourney, Basecamp, ClickHouse); Blueprint and Periodic pop are original |
-| `themes.js` | Theme picker, saved choice and the `themechange` event for the renderers |
+| `cryo.css` | The Cryo look (sets the colour properties of `style.css`, plus its details) |
 | `cpk.js` | CPK colours and element names |
 | `resolve.js` | Changes the typed text into a structure (PubChem, OPSIN, NCI CACTUS) |
 | `highlight.js` | Bond orders, aromatic rings and the highlight search |

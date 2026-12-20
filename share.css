@@ -1,0 +1,13 @@
+/* Share and export row in the settings popover (share.js).
+   Cryo: light-blue track, deep-blue interaction, radius 10px. No orange. */
+.gearbody .sharerow{justify-self:stretch;flex-wrap:wrap}
+.gearbody .sharerow button{flex:1 1 auto;font-weight:500}
+.gearbody .sharerow #copyLinkBtn{flex-grow:2}
+[data-theme=cryo] .gearbody .sharerow button{color:var(--ink)}
+[data-theme=cryo] .gearbody .sharerow button:hover{background:#DCEFFF;color:var(--select)}
+[data-theme=cryo] .gearbody .sharerow button:active{background:#D3E6F7}
+/* Fallback when the clipboard is blocked: a selected read-only field. */
+.gearbody .sharelink{width:100%;min-width:0;box-sizing:border-box;height:34px;padding:0 10px;border:1px solid var(--rule);border-radius:var(--r);
+  background:#fff;color:var(--ink);font:12px/1 var(--mono)}
+.gearbody .sharelink:focus-visible{outline:2px solid var(--select);outline-offset:1px}
+.gearbody .sharelink[hidden]{display:none}

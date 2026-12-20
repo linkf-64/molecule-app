@@ -83,3 +83,71 @@ if (table && grid) {
     });
   }
 }
+
+// ---------- 4. sliding view changes (design spec 6: M3 "shared axis X") ----------
+// app.js and ptable.js call window.slideSwap(kind, from, to, update). The update
+// callback only swaps the DOM. Forward (new tab to the right) slides content left.
+{
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const ORDER = {
+    view: ['molecule', 'table'],
+    sview: ['3d', 'skeletal', 'displayed', 'condensed'],
+    style: ['ballstick', 'glass', 'stick', 'sphere', 'line'],
+    renderer: ['studio', 'classic']
+  };
+  const TARGET = { view: () => document.querySelector('.layout:not([hidden]), #tableView:not([hidden])'), sview: () => document.querySelector('.view3d'), style: () => document.querySelector('.view3d'), renderer: () => document.querySelector('.view3d') };
+  let vt = null;
+  window.slideSwap = (kind, from, to, update) => {
+    if (from === to) return update();
+    const dir = ORDER[kind].indexOf(to) > ORDER[kind].indexOf(from) ? 'fwd' : 'back';
+    const root = document.documentElement;
+    if (!document.startViewTransition || reduce.matches) {
+      update();
+      const el = TARGET[kind]?.();
+      if (el && !reduce.matches) {
+        const px = kind === 'view' ? 64 : kind === 'sview' ? 48 : 24;
+        el.animate([{ transform: `translateX(${dir === 'fwd' ? px : -px}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+          { duration: kind === 'view' ? 510 : 370, easing: 'cubic-bezier(.5,1.05,.2,1)' });
+      }
+      return;
+    }
+    vt?.skipTransition();               // interruptible: a new click ends the old slide
+    root.dataset.vtKind = kind;
+    root.dataset.vtDir = dir;
+    const t = document.startViewTransition(update);
+    vt = t;
+    t.finished.finally(() => { if (vt === t) { delete root.dataset.vtKind; delete root.dataset.vtDir; vt = null; } });
+  };
+}
+
+// ---------- 5. benzene loader (design spec 7) ----------
+// A benzene ring draws itself, then a pi electron circles inside it. A 22 px
+// copy sits in the Show button; an 88 px copy with a caption sits on the stage.
+// It follows #go:disabled, which app.js sets while a search runs.
+{
+  const svg = cls => `<svg class="benzene ${cls}" viewBox="0 0 24 24" aria-hidden="true">
+    <path class="ring" pathLength="1" d="M12 3 19.794 7.5V16.5L12 21 4.206 16.5V7.5Z"/>
+    <circle class="pi" cx="12" cy="12" r="5" pathLength="1" transform="rotate(-90 12 12)"/>
+    <circle class="e" r="1.4"><animateMotion dur="900ms" repeatCount="indefinite" path="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10"/></circle>
+  </svg>`;
+  const go = document.getElementById('go');
+  const stage = document.querySelector('.view3d');
+  if (go && stage) {
+    go.insertAdjacentHTML('beforeend', svg('bz-btn'));
+    const box = document.createElement('div');
+    box.className = 'stage-loader';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = svg('bz-stage') + '<span class="cap">Searching PubChem…</span>';
+    stage.appendChild(box);
+    let timer;
+    const sync = () => {
+      const busy = go.disabled;
+      go.setAttribute('aria-label', busy ? 'Searching' : 'Show');
+      clearTimeout(timer);
+      if (busy) timer = setTimeout(() => stage.classList.add('loading'), 150);   // no flash for cached results
+      else stage.classList.remove('loading');
+    };
+    new MutationObserver(sync).observe(go, { attributes: true, attributeFilter: ['disabled'] });
+    sync();
+  }
+}

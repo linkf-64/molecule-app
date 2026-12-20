@@ -1,0 +1,257 @@
+/* Cryo: the molecule viewer's look.
+ *
+ * style.css holds the layout and defines every colour as a custom property
+ * (its defaults are the old navy "lab bench" look). This file sets those
+ * properties for Cryo and adds its details. index.html puts data-theme="cryo"
+ * on <html>, so the 3D renderers read the Cryo values (--stage, --stage-clear,
+ * --stage-light, --shadow-ink, --glass-line, --dim-atom, --dim-rod) on load.
+ */
+
+/* =====================================================================
+   CRYO: a clean-room instrument. White surfaces,
+   a white-to-ice-blue stage, light-blue accents, hairlines instead of boxes.
+   The 3D canvas is transparent (--stage-clear) so the stage gradient shows.
+   ===================================================================== */
+[data-theme=cryo]{
+  color-scheme:light;
+  --paper:#ffffff; --paper-2:#f2f8fe; --ink:#0c2136; --muted:#5a738d; --rule:#dce9f5;
+  --stage:#e3f1fd; --stage-clear:1; --stage-light:1; --shadow-ink:#1b5590;
+  --glass-line:#2f6fa8; --dim-atom:#c4d7ea; --dim-rod:#cddcea;
+  --bench:#ffffffd9; --bench-line:#cfe2f3; --bench-ink:#28486a;
+  --on-stage:#0c2136; --placeholder:#8ca4bc; --field-hover:#a7cdf0; --field-focus-line:#4aa8f5; --field-focus-bg:#ffffff;
+  --marker:linear-gradient(135deg,#bfe5ff,#86ccff); --on-marker:#05284a; --bench-hover:#e9f4fe;
+  --status-ink:#3d5b79; --err-ink:#c0392b; --hint-ink:#6c869f; --label-bg:#ffffffe6;
+  --action:linear-gradient(135deg,#9ad8ff 0%,#5db7fb 100%); --action-dk:linear-gradient(135deg,#86cfff 0%,#45a8f6 100%); --on-action:#04233f;
+  --select:#1476c6; --select-dk:#0f64aa; --on-select:#ffffff;
+  --nitrogen:#1476c6; --nitrogen-lt:#4aa8f5; --oxygen:#1476c6; --oxygen-dk:#0f64aa;
+  --ice:#4aa8f5;
+  --sans:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  --title-font:"Sora","Inter",sans-serif;
+  --r:8px; --pill:8px;
+  --sheet-2d:#ffffff;
+  --lift:0 1px 2px #0c21360d,0 8px 24px -12px #1e64a440;
+}
+[data-theme=cryo] body{background:#fff;letter-spacing:-.005em}
+/* Header: white glass over the page, one ice-blue hairline. */
+[data-theme=cryo] .bar{background:#ffffffeb;border-bottom:1px solid var(--rule);box-shadow:0 1px 0 #fff inset}
+[data-theme=cryo] .brand{font:600 18px/1 var(--title-font);letter-spacing:-.02em}
+[data-theme=cryo] .brand .ring{stroke:var(--ice)}
+[data-theme=cryo] #q,[data-theme=cryo] #hl,[data-theme=cryo] .gear summary{background:#fff;box-shadow:var(--lift)}
+[data-theme=cryo] .field::after{background:linear-gradient(90deg,#4aa8f5,#bfe5ff)}
+[data-theme=cryo] #go{font-weight:600;box-shadow:inset 0 1px 0 #ffffffa0,0 1px 2px #1e64a433}
+[data-theme=cryo] #go:hover{filter:saturate(1.15)}
+[data-theme=cryo] .views,[data-theme=cryo] .seg{background:#f4f9fe;border-color:var(--rule)}
+[data-theme=cryo] .views button.on,[data-theme=cryo] .seg[data-radio] button.on{font-weight:600}
+[data-theme=cryo] .seg-marker{box-shadow:inset 0 0 0 1px #6cbff8,0 1px 3px #1e64a426}
+/* Stage: white at the top fading to ice blue; the model casts a blue-tinted shadow. */
+[data-theme=cryo] .stage{background:linear-gradient(180deg,#ffffff 0%,#f2f9ff 45%,#dcefff 100%);color:var(--bench-ink)}
+[data-theme=cryo] #studio{background:transparent}
+[data-theme=cryo] .flat{background:linear-gradient(180deg,#ffffff 0%,#f2f9ff 50%,#e2f1ff 100%)}
+[data-theme=cryo] .stagebar,[data-theme=cryo] .hl{border-color:#d6e8f7}
+[data-theme=cryo] .zoom button{color:var(--bench-ink)}
+[data-theme=cryo] .studio-label{color:#0c2136;background:#ffffffe6;border:1px solid #cfe2f3;text-shadow:none}
+[data-theme=cryo] .studio-label.glass{color:#0c2136;background:none;border:0;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 6px #fff}
+[data-theme=cryo] .studio-tip{box-shadow:var(--lift)}
+[data-theme=cryo] .status{font-family:var(--mono)}
+[data-theme=cryo] .gearbody{background:#ffffffef;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-color:var(--rule);box-shadow:0 24px 48px -20px #1e64a466}
+[data-theme=cryo] .flat .sheet{border:1px solid var(--rule);box-shadow:var(--lift)}
+[data-theme=cryo] .flat .msg{color:var(--status-ink)}
+/* Data sheet: white, hairline rows, values in mono like an instrument read-out. */
+[data-theme=cryo] .info{background:#fff;border-left:1px solid var(--rule)}
+[data-theme=cryo] .info h2{font-weight:600;letter-spacing:-.03em}
+[data-theme=cryo] .info h3{font:600 13px/1.2 var(--title-font);color:var(--ink)}
+[data-theme=cryo] .info h3::after{background:linear-gradient(90deg,#bfe0fb,#bfe0fb00)}
+[data-theme=cryo] #facts{gap:0 12px}
+[data-theme=cryo] #facts dt,[data-theme=cryo] #facts dd{padding:6px 0;border-bottom:1px solid #edf4fb}
+[data-theme=cryo] #facts dd{font-family:var(--mono);font-size:13px}
+[data-theme=cryo] .chip{background:#fff;border-color:var(--rule)}
+[data-theme=cryo] .chip:hover{border-color:#8cc9f7}
+[data-theme=cryo] .chip.on{border-color:#4aa8f5;background:#eef7ff;box-shadow:inset 0 0 0 1px #4aa8f5}
+[data-theme=cryo] .alts button:hover,[data-theme=cryo] .isoreset:not(:disabled):hover{border-color:#8cc9f7;background:#f2f8fe}
+[data-theme=cryo] .isorow select:hover{border-color:#8cc9f7}
+[data-theme=cryo] .atom-figure{background:linear-gradient(160deg,#13416d,#0b2742)}
+[data-theme=cryo] .atom-tools button[aria-pressed=true]{background:var(--select)}
+/* Periodic table */
+[data-theme=cryo] .ptview{background:linear-gradient(180deg,#ffffff 0%,#f4faff 60%,#e6f3ff 100%)}
+[data-theme=cryo] #ptFind,[data-theme=cryo] .ptcard{background:#fff;box-shadow:var(--lift)}
+[data-theme=cryo] .ptcard{border-color:var(--rule);border-radius:12px}
+[data-theme=cryo] .key{background:#fff}
+[data-theme=cryo] .key.on{border-color:#4aa8f5;box-shadow:inset 0 0 0 1px #4aa8f5;background:#eef7ff}
+[data-theme=cryo] .el{border-radius:5px}
+[data-theme=cryo] .el.inmol{box-shadow:0 0 0 2px #fff,0 0 0 4px #1476c6}
+[data-theme=cryo] .cardbtns button{background:#f2f8fe;color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}
+[data-theme=cryo] .cardbtns button:hover{background:#e6f2fd}
+[data-theme=cryo] .cardbtns button:first-child{box-shadow:none}
+[data-theme=cryo] a{color:#1476c6}
+@media(max-width:900px){[data-theme=cryo] .info{border-top:1px solid var(--rule)}}
+
+/* =====================================================================
+   CRYO GLASS (wave 1): docs/design/DESIGN-SPEC.md
+   Framework: Apple Liquid Glass, regular variant, approximated for the web
+   (blur + saturate + brightness, specular rim, inner top highlight; no SVG
+   lensing). Glass only on the floating layer. Motion: M3 Expressive springs.
+   Colour: 60% white, 30% light blue, about 5% deep blue, orange accent <=5%
+   (Show button, first highlight colour, stage-loader electron only).
+   ===================================================================== */
+:root{
+  --ease-fast-spatial:linear(0,.126,.388,.659,.874,1.011,1.078,1.095,1.082,1.056,1.031,1.011,.998,.992,.991,.992,1);
+  --ease-spatial:linear(0,.08,.249,.439,.611,.75,.853,.924,.969,.996,1.009,1.014,1.015,1.013,1.01,1.007,1);
+  --ease-effects:linear(0,.077,.233,.399,.546,.666,.759,.829,.88,.917,.943,.96,.973,.982,.988,.992,1);
+  --dur-fast-spatial:320ms;--dur-default-spatial:370ms;--dur-slow-spatial:510ms;
+  --dur-fast-effects:120ms;--dur-default-effects:180ms;--dur-slow-effects:260ms;
+  --ease-emphasized:cubic-bezier(.2,0,0,1);
+}
+[data-theme=cryo]{
+  --ease:var(--ease-spatial);
+  --paper-2:#F3F8FD; --muted:#55708B; --placeholder:#55708B;
+  --bench:#EAF4FD; --marker:#FFFFFF; --on-marker:#0C2136;
+  --action:#FF7A1A; --action-dk:#F26A0A; --on-action:#1A0F06;
+  --select:#1466B0; --select-dk:#0F5FA8; --on-select:#FFFFFF;
+  --nitrogen-lt:#1476C6; --field-focus-line:#1476C6;
+  --accent:#FF7A1A; --accent-strong:#D9520A; --on-accent:#1A0F06;
+  --r:10px; --pill:10px;
+  --glass-fill:linear-gradient(180deg,rgb(255 255 255 / .78),rgb(255 255 255 / .62));
+  --glass-blur:blur(18px) saturate(170%) brightness(1.04);
+  --glass-edge:rgb(20 102 176 / .14);
+  --glass-shadow:0 1px 1px rgb(12 33 54 / .04),0 8px 24px -10px rgb(20 102 176 / .30);
+}
+
+/* ---- glass material: floating layer only ---- */
+[data-theme=cryo] .bar,
+[data-theme=cryo] .view3d .zoom,
+[data-theme=cryo] .gearbody,
+[data-theme=cryo] .studio-tip,
+[data-theme=cryo] .stage-loader .cap{
+  isolation:isolate;
+  background:var(--glass-fill);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-edge);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .9),inset 0 -1px 0 rgb(20 102 176 / .06),var(--glass-shadow);
+}
+[data-theme=cryo] .view3d .zoom::before,
+[data-theme=cryo] .gearbody::before,
+[data-theme=cryo] .stage-loader .cap::before{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;padding:1px;
+  background:linear-gradient(135deg,rgb(255 255 255 / .95),rgb(255 255 255 / 0) 40%,rgb(255 255 255 / 0) 70%,rgb(255 255 255 / .5));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+}
+[data-theme=cryo] .bar{position:sticky;top:0;z-index:10;border-width:0 0 1px;border-bottom-color:var(--rule);color:var(--ink)}
+[data-theme=cryo] .view3d .zoom{position:absolute;border-radius:13px}
+[data-theme=cryo] .view3d .zoom button:active{transform:scale(.94);transition:transform var(--dur-fast-spatial) var(--ease-fast-spatial)}
+[data-theme=cryo] .gearbody{color:var(--ink);border-radius:16px}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  [data-theme=cryo] .bar,[data-theme=cryo] .view3d .zoom,[data-theme=cryo] .gearbody,[data-theme=cryo] .studio-tip,[data-theme=cryo] .stage-loader .cap{background:#fffffff2}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  [data-theme=cryo] .bar,[data-theme=cryo] .view3d .zoom,[data-theme=cryo] .gearbody,[data-theme=cryo] .studio-tip,[data-theme=cryo] .stage-loader .cap{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+
+/* ---- solid controls: blue tracks, white thumb, no gradients ---- */
+[data-theme=cryo] .views,[data-theme=cryo] .seg{background:var(--bench);border-color:#D3E6F7;border-radius:13px}
+[data-theme=cryo] .view3d .zoom{background:var(--glass-fill)}
+[data-theme=cryo] .seg-marker{background:var(--marker);border-radius:var(--r);
+  box-shadow:0 0 0 1px #B9DCFB,0 1px 2px rgb(12 33 54 / .08),0 4px 10px -4px rgb(20 102 176 / .30);
+  transition:transform var(--dur-fast-spatial) var(--ease-fast-spatial),width var(--dur-fast-spatial) var(--ease-fast-spatial),height var(--dur-fast-spatial) var(--ease-fast-spatial)}
+[data-theme=cryo] .views button,[data-theme=cryo] .seg button{transition:color var(--dur-default-effects) var(--ease-effects),background-color var(--dur-default-effects) var(--ease-effects)}
+[data-theme=cryo] .views button.on,[data-theme=cryo] .seg[data-radio] button.on{color:var(--on-marker)}
+[data-theme=cryo] #go{background:var(--action);color:var(--on-action);box-shadow:inset 0 1px 0 rgb(255 255 255 / .35),0 1px 2px rgb(12 33 54 / .12)}
+[data-theme=cryo] #go:hover{background:var(--action-dk);filter:none}
+[data-theme=cryo] .hl button[type=submit]{background:var(--select);color:var(--on-select)}
+[data-theme=cryo] .hl button[type=submit]:hover{background:var(--select-dk)}
+[data-theme=cryo] .field::after{background:var(--field-focus-line)}
+[data-theme=cryo] .brand .ring{stroke:var(--select)}
+[data-theme=cryo] .chip.on,[data-theme=cryo] .key.on{border-color:var(--select);box-shadow:inset 0 0 0 1px var(--select);background:#EEF6FE}
+[data-theme=cryo] :focus-visible{outline-color:var(--nitrogen-lt)}
+[data-theme=cryo] .bar::after{background:var(--select)}
+[data-theme=cryo] .el.inmol{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--select)}
+
+/* ---- benzene loader (spec 7) ---- */
+.benzene{fill:none;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.benzene .ring,.benzene .pi{stroke-dasharray:1;stroke-dashoffset:1}
+.benzene .ring{animation:bz-ring 1.8s infinite}
+.benzene .pi{animation:bz-pi 1.8s infinite}
+.benzene .e{opacity:0;animation:bz-e 1.8s infinite}
+@keyframes bz-ring{0%{stroke-dashoffset:1;opacity:1;animation-timing-function:cubic-bezier(.2,0,0,1)}45%,80%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes bz-pi{0%,30%{stroke-dashoffset:1;opacity:1;animation-timing-function:cubic-bezier(.2,0,0,1)}65%,80%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes bz-e{0%,35%{opacity:0}45%,80%{opacity:1}100%{opacity:0}}
+/* Button copy: replaces the old orbit pseudo-elements. */
+#go:disabled::before,#go:disabled::after{display:none}
+#go .bz-btn{display:none;position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;stroke:var(--on-action)}
+#go:disabled .bz-btn{display:block}
+#go .bz-btn .ring{stroke-width:2}
+#go .bz-btn .pi{stroke-width:1.5;opacity:.7}
+#go .bz-btn .e{fill:var(--on-action);r:1.6}
+/* Stage copy: centred on the 3D/2D stage, caption chip in glass. */
+.stage-loader{position:absolute;inset:0;z-index:4;display:grid;place-content:center;justify-items:center;gap:12px;pointer-events:none;opacity:0;transition:opacity var(--dur-default-effects) var(--ease-effects)}
+.view3d.loading .stage-loader{opacity:1}
+.stage-loader .bz-stage{width:88px;height:88px;stroke:var(--select)}
+.stage-loader .bz-stage .ring{stroke-width:.9}
+.stage-loader .bz-stage .pi{stroke-width:.7}
+.stage-loader .bz-stage .e{fill:var(--accent);stroke:var(--accent-strong);stroke-width:.3;r:1.3}
+.stage-loader .cap{position:relative;padding:6px 12px;border-radius:10px;font:13px/1.2 var(--mono);color:var(--status-ink)}
+.view3d #studio,.view3d #viewer,.view3d .flat{transition:opacity var(--dur-slow-effects) var(--ease-effects)}
+.view3d.loading #studio,.view3d.loading #viewer,.view3d.loading .flat{opacity:.35}
+.view3d.loading .status{opacity:0}
+/* 2D views: the same benzene loader while the 2D record loads. */
+.flat .msg.loading{display:grid;justify-items:center;gap:10px}
+.flat .msg.loading .benzene{width:56px;height:56px;stroke:var(--select)}
+.flat .msg.loading .benzene .ring{stroke-width:1.1}
+.flat .msg.loading .benzene .pi{stroke-width:.8}
+.flat .msg.loading .benzene .e{fill:var(--select)}
+
+/* ---- sliding views (spec 6, View Transitions API) ---- */
+/* Names only for the kind of switch that runs, so the rest of the page stays still. */
+html[data-vt-kind=sview] .view3d,html[data-vt-kind=style] .view3d,html[data-vt-kind=renderer] .view3d{view-transition-name:stage-view}
+html[data-vt-kind=view] .layout{view-transition-name:page-molecule}
+html[data-vt-kind=view] #tableView{view-transition-name:page-table}
+html{--vt-sign:1;--slide:48px}
+html[data-vt-dir=back]{--vt-sign:-1}
+html[data-vt-kind=view]{--slide:64px}
+html[data-vt-kind=style],html[data-vt-kind=renderer]{--slide:24px}
+::view-transition-old(root){display:none}
+::view-transition-new(root){animation:none}
+::view-transition-group(stage-view){overflow:clip;animation:none}
+::view-transition-group(page-molecule),::view-transition-group(page-table){animation:none}
+::view-transition-old(*),::view-transition-new(*){mix-blend-mode:normal}
+::view-transition-old(stage-view),::view-transition-old(page-molecule),::view-transition-old(page-table){
+  animation:var(--dur-default-spatial) var(--ease-spatial) both vt-out,var(--dur-fast-effects) var(--ease-effects) both vt-fade-out}
+::view-transition-new(stage-view),::view-transition-new(page-molecule),::view-transition-new(page-table){
+  animation:var(--dur-default-spatial) var(--ease-spatial) both vt-in,var(--dur-slow-effects) 60ms var(--ease-effects) both vt-fade-in}
+html[data-vt-kind=view]::view-transition-old(*),html[data-vt-kind=view]::view-transition-new(*){animation-duration:var(--dur-slow-spatial),var(--dur-default-effects)}
+@keyframes vt-out{to{transform:translateX(calc(var(--vt-sign) * -1 * var(--slide)))}}
+@keyframes vt-in{from{transform:translateX(calc(var(--vt-sign) * var(--slide)))}}
+@keyframes vt-fade-out{to{opacity:0}}
+@keyframes vt-fade-in{from{opacity:0}}
+.ptview.enter .el{animation-delay:calc(250ms + var(--z,0) * 4ms)}
+
+@media (prefers-reduced-motion:reduce){
+  html,html[data-vt-kind]{--slide:0px!important}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:var(--dur-fast-effects)!important}
+  .benzene .ring,.benzene .pi{stroke-dashoffset:0}
+  .benzene .e{display:none}
+  .stage-loader{transition:none}
+}
+
+/* ---- wave 3: fixes from the lab ---- */
+/* The Show label hides while the benzene loader runs (the theme rule above set its colour). */
+[data-theme=cryo] #go:disabled{color:transparent;background:var(--action-dk)}
+/* Phone: the header is 3 rows tall, so it scrolls away instead of covering the stage. */
+@media (max-width:640px){
+  [data-theme=cryo] .bar{position:relative}
+  /* Model styles: one row that scrolls sideways (no second row). */
+  [data-theme=cryo] .tools .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+  [data-theme=cryo] .tools .seg::-webkit-scrollbar{display:none}
+  [data-theme=cryo] .tools .seg button{flex:none}
+  /* Highlight row: field, Highlight and Clear on one line. */
+  [data-theme=cryo] .hl{flex-wrap:nowrap}
+  [data-theme=cryo] .hl .field{flex:1 1 0}
+  [data-theme=cryo] .hl button{flex:none;padding:0 12px}
+}
+/* Lab, wave 3: the 88 px benzene was faint over the dimmed model. Stronger ring, dimmer canvas. */
+.stage-loader .bz-stage .ring{stroke-width:1.3}
+.stage-loader .bz-stage .pi{stroke-width:1}
+.stage-loader .bz-stage .e{r:1.6}
+.view3d.loading #studio,.view3d.loading #viewer,.view3d.loading .flat{opacity:.2}
+/* Lab, wave 3: the stage made light blue about 43% of the screen (target 30%). White longer, ice blue only near the floor. */
+[data-theme=cryo] .stage{background:linear-gradient(180deg,#ffffff 0%,#fcfeff 50%,#e6f2fd 88%,#dcefff 100%)}
+[data-theme=cryo] .flat{background:linear-gradient(180deg,#ffffff 0%,#fcfeff 55%,#e6f2fd 100%)}

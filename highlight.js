@@ -5,7 +5,8 @@
 //   bonds | hydrogen bonds | bonds to O | single | double bonds | triple | aromatic
 //   C=O | O-H | C-H | C#N | C~O (any order) | C:C (aromatic)
 
-const HIGHLIGHT_COLORS = ['#ff5c8a', '#ffd166', '#5ce1e6', '#9cff6b', '#c792ff'];
+// Data colours. The first is the app's orange accent (design spec 3.3); the rest are not orange.
+const HIGHLIGHT_COLORS = ['#FF7A1A', '#E0457B', '#12A594', '#8A5CF6', '#C9A100'];
 const BOND_NAMES = { 1: 'single', 2: 'double', 3: 'triple', 4: 'aromatic' };
 const BOND_SYMBOL = { '-': 1, '=': 2, '#': 3, ':': 4, '~': 0 };
 const NAME_ALIASES = { sulphur: 'S', aluminum: 'Al', cesium: 'Cs' };

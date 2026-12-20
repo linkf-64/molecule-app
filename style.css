@@ -28,7 +28,7 @@
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
   --r:4px;                  /* one radius for controls and tiles */
   --ease:cubic-bezier(.2,.7,.2,1);
-  /* Theme hooks (themes.css overrides these; defaults = lab bench). */
+  /* Theme hooks (cryo.css overrides these; defaults = old lab bench look). */
   --on-stage:#fff;          /* strong text on the stage and header */
   --placeholder:#8ea6bf;
   --field-hover:#36628f;
@@ -124,6 +124,8 @@ body:has(#go:disabled) .bar::after{opacity:1;animation:progress 1.1s var(--ease)
 .zoom button{width:44px;min-height:44px;padding:0;font:500 25px/1 var(--sans);touch-action:manipulation}
 #viewer,#studio{position:absolute!important;inset:0}
 #studio{background:var(--stage);z-index:1}
+/* With a see-through Studio canvas (--stage-clear), the Classic view under it must not show. */
+.view3d:has(#studio:not([hidden])) #viewer{visibility:hidden}
 #studio canvas{display:block;touch-action:none}
 .studio-labels{position:absolute;inset:0;pointer-events:none}
 .studio-label{font:600 12px/1 var(--mono);color:#fff;background:var(--label-bg);padding:3px 5px;border-radius:3px;text-shadow:0 1px 2px #000}

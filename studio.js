@@ -11,9 +11,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 const host = document.getElementById('studio');
-// Stage colour comes from the theme (--stage in style.css / themes.css).
+// Stage colour comes from the theme (--stage in style.css / cryo.css).
 const cssStage = () => getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#0a2540';
 const BG = new THREE.Color(cssStage());
+// A theme can set --stage-clear:1 to let the page's own stage gradient show
+// through the canvas (the 3D scene then has no background of its own).
+const stageClear = () => getComputedStyle(document.documentElement).getPropertyValue('--stage-clear').trim() === '1';
 
 // Van der Waals radii (Å, Bondi); fallback 1.8.
 const VDW = { H: 1.2, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98, Na: 2.27, K: 2.75, Li: 1.82, Mg: 1.73, Si: 2.1, B: 1.92, Se: 1.9 };
@@ -31,9 +34,9 @@ const STYLE = {
 
 // ---------- renderer, scene, camera ----------
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setClearColor(BG, 1);
+renderer.setClearColor(BG, stageClear() ? 0 : 1);
 // No tone mapping: keeps CPK colours and the page background exact.
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true;
@@ -50,7 +53,7 @@ tip.hidden = true;
 host.appendChild(tip);
 
 const scene = new THREE.Scene();
-scene.background = BG.clone();   // colour-managed, so it matches the page
+scene.background = stageClear() ? null : BG.clone();   // colour-managed, so it matches the page
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.85;
@@ -76,7 +79,9 @@ const hemi = new THREE.HemisphereLight(0xdfefff, BG.clone(), 0.35);
 scene.add(hemi);
 
 // Shadow catcher under the molecule (invisible apart from the shadow).
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32 }));
+// Shadow colour: --shadow-ink from the theme (black by default; a light theme can tint it).
+const shadowInk = () => getComputedStyle(document.documentElement).getPropertyValue('--shadow-ink').trim() || '#000000';
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32, color: new THREE.Color(shadowInk()) }));
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
@@ -114,30 +119,35 @@ function atomMat(color, dim) {
 // Glass: a see-through body tinted by a lightened CPK colour (so dark carbon
 // still reads on the dark background), glossy reflections, and a bright
 // Fresnel rim (edgeMat) on a second shell, like blown glass.
+// --stage-light:1 (cryo.css): a light stage. Glass then uses normal blending
+// (additive light vanishes on white) and a stronger body.
+const stageLight = () => getComputedStyle(document.documentElement).getPropertyValue('--stage-light').trim() === '1';
 const glassTint = color => new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.3);
 function glassMat(color, dim) {
-  const k = 'g' + color + dim;
+  const light = stageLight();
+  const k = 'g' + color + dim + light;
   if (!mats.has(k)) {
     const c = glassTint(color);
     mats.set(k, new THREE.MeshPhysicalMaterial({
-      color: c, emissive: c, emissiveIntensity: dim ? 0.03 : 0.16,
-      transparent: true, opacity: dim ? 0.1 : 0.3, depthWrite: false,
+      color: c, emissive: c, emissiveIntensity: dim ? 0.03 : light ? 0.04 : 0.16,
+      transparent: true, opacity: dim ? (light ? 0.15 : 0.1) : (light ? 0.5 : 0.3), depthWrite: false,
       roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5
     }));
   }
   return mats.get(k);
 }
 function edgeMat(color, dim) {
-  const k = 'e' + color + dim;
+  const light = stageLight();
+  const k = 'e' + color + dim + light;
   if (!mats.has(k)) mats.set(k, new THREE.ShaderMaterial({
-    uniforms: { tint: { value: glassTint(color) }, strength: { value: dim ? 0.25 : 1.0 } },
+    uniforms: { tint: { value: light ? new THREE.Color(color).lerp(new THREE.Color('#0c2136'), 0.35) : glassTint(color) }, strength: { value: dim ? 0.25 : 1.0 } },
     vertexShader: `varying vec3 vN; varying vec3 vV;
       void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0);
         vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform vec3 tint; uniform float strength; varying vec3 vN; varying vec3 vV;
       void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
         gl_FragColor = vec4(tint * (0.6 + f), f * 0.9 * strength); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    transparent: true, depthWrite: false, blending: light ? THREE.NormalBlending : THREE.AdditiveBlending
   }));
   return mats.get(k);
 }
@@ -412,12 +422,27 @@ window.Studio = {
   // Theme change: new stage colour for the clear colour, background and ground light.
   setBackground(css) {
     const c = new THREE.Color(css || cssStage());
-    renderer.setClearColor(c, 1);
-    scene.background = c;
+    const clear = stageClear();
+    renderer.setClearColor(c, clear ? 0 : 1);
+    scene.background = clear ? null : c;
     hemi.groundColor.copy(c);
+    floor.material.color.set(shadowInk());
     dirty = true;
   },
+  // PNG of the current frame (render now, read the canvas in the same task).
+  snapshot(type = 'image/png') { renderer.render(scene, camera); return renderer.domElement.toDataURL(type); },
+  // Atom under a client point, or null (for the measure tool).
+  pickAtom(clientX, clientY) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    return ray.intersectObjects(atomMeshes, false)[0]?.object.userData.atom ?? null;
+  },
+  // Camera access for linked rotation (compare view): get/set position, target and up.
+  getView: () => ({ position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray() }),
+  onViewChange: fn => controls.addEventListener('change', fn),
+  scene: () => scene, three: () => THREE,
+  requestRender: () => { dirty = true; },
   _debug: () => ({ aspect: camera.aspect, dist: camera.position.length(), w: host.clientWidth, h: host.clientHeight, r: lastRadius, userMoved })
 };
-addEventListener('themechange', e => window.Studio.setBackground(e.detail?.stage));
 window.dispatchEvent(new Event('studio-ready'));

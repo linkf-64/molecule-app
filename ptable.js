@@ -138,7 +138,11 @@ function setView(v) {
   if (v === 'table') { renderGrid(); renderCard(); }
   else window.molApp?.resize();
 }
-document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+const curView = () => document.querySelector('[data-view].on')?.dataset.view || 'molecule';
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+  const v = b.dataset.view;
+  window.slideSwap ? window.slideSwap('view', curView(), v, () => setView(v)) : setView(v);
+}));
 
 $('ptMolecule').addEventListener('click', e => {
   if (e.target.dataset.atom) window.openElementCard(e.target.dataset.atom);

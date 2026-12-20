@@ -3,9 +3,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const stageColor = () => getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#0a2540';
+// Classic keeps a solid background even when a theme sets --stage-clear:
+// 3Dmol fades the molecule with the background alpha, so it cannot be clear.
 const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: stageColor(), antialias: true });
-// Theme change (themes.js): repaint the Classic renderer background.
-addEventListener('themechange', e => { viewer.setBackgroundColor(e.detail?.stage || stageColor()); viewer.render(); });
 const state = {
   style: 'ballstick', labels: false, hydrogens: true, spin: false, loading: 0,
   renderer: 'studio', molKey: '', // renderer: 'classic' (3Dmol.js) or 'studio' (Three.js, studio.js)
@@ -34,6 +34,11 @@ const ROD_SIZE = {
   glass: { r1: 0.045, rn: 0.035, gap: 0.13, atomScale: 0.3 }
 };
 const GLASS_LINE = '#d6ecff';
+// cryo.css sets these colours (--glass-line, --dim-atom, --dim-rod); the constants are fallbacks.
+const cssv = (n, d) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d;
+const glassLine = () => cssv('--glass-line', GLASS_LINE);
+const dimAtom = () => cssv('--dim-atom', DIM_ATOM);
+const dimRod = () => cssv('--dim-rod', DIM_ROD);
 const showLabels = () => state.labels || state.style === 'glass';   // Glass always shows symbols
 
 // Atom label: isotope mass number, symbol and charge, for example ²H, Na⁺, N⁺.
@@ -53,7 +58,7 @@ const visible = a => state.hydrogens || a.elem !== 'H';
 
 function atomColor(a) {
   if (!state.hl) return cpkColor(a.elem);
-  return state.hl.atomColor.has(a.index) ? cpkColor(a.elem) : DIM_ATOM;
+  return state.hl.atomColor.has(a.index) ? cpkColor(a.elem) : dimAtom();
 }
 
 // ---------- bond rods ----------
@@ -104,9 +109,9 @@ function drawBonds() {
     const hlc = state.hl?.bondColor.get(bkey(bd));
     const dim = state.hl && !hlc && !(state.hl.atomColor.has(A.index) || state.hl.atomColor.has(B.index));
     // Stick style: halves in the atom colours. Ball-and-stick: grey rods.
-    const plain = state.style === 'glass' ? GLASS_LINE : ROD;
-    const colA = hlc || (dim ? DIM_ROD : state.style === 'stick' ? atomColor(A) : plain);
-    const colB = hlc || (dim ? DIM_ROD : state.style === 'stick' ? atomColor(B) : plain);
+    const plain = state.style === 'glass' ? glassLine() : ROD;
+    const colA = hlc || (dim ? dimRod() : state.style === 'stick' ? atomColor(A) : plain);
+    const colB = hlc || (dim ? dimRod() : state.style === 'stick' ? atomColor(B) : plain);
     const mid = v.mul(v.add(A, B), 0.5);
     const n = bd.order === 4 ? 2 : bd.order;
     if (n <= 1) { rod(A, mid, sz.r1, colA); rod(mid, B, sz.r1, colB); continue; }
@@ -137,7 +142,7 @@ function render() {
     Studio.draw({
       key: state.molKey, atoms: state.atoms, bonds: state.bonds, byIndex: state.byIndex,
       style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl, labelOf, forceLabel,
-      colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: GLASS_LINE, dimAtom: DIM_ATOM, dimRod: DIM_ROD,
+      colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: glassLine(), dimAtom: dimAtom(), dimRod: dimRod(),
       spreadDir, describe: describeAtom
     });
     return;
@@ -200,6 +205,9 @@ async function fetch2d() {
   throw new Error('No 2D structure is available for this compound.');
 }
 
+// Small benzene loader (same drawing as ui.js / design spec 7), for the 2D loading state.
+const BENZENE_SVG = '<svg class="benzene" viewBox="0 0 24 24" aria-hidden="true"><path class="ring" pathLength="1" d="M12 3 19.794 7.5V16.5L12 21 4.206 16.5V7.5Z"/><circle class="pi" cx="12" cy="12" r="5" pathLength="1" transform="rotate(-90 12 12)"/><circle class="e" r="1.4"><animateMotion dur="900ms" repeatCount="indefinite" path="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10"/></circle></svg>';
+
 function setSview(v) {
   state.sview = v;
   document.querySelectorAll('[data-sview]').forEach(x => x.classList.toggle('on', x.dataset.sview === v));
@@ -218,7 +226,7 @@ function renderFlat() {
   const key = state.molKey;
   if (!state.flat || state.flat.key !== key) {
     state.flat = { key, loading: true };
-    el.innerHTML = '<p class="msg">Loading the 2D structure…</p>';
+    el.innerHTML = `<p class="msg loading">${BENZENE_SVG}<span>Loading the 2D structure…</span></p>`;
     fetch2d().then(sdf => { if (state.molKey === key) { state.flat = { key, mol: parseMol2d(sdf) }; renderFlat(); } })
       .catch(e => { if (state.molKey === key) { state.flat = { key, err: e.message || 'Could not load the 2D structure.' }; renderFlat(); } });
     return;
@@ -246,7 +254,9 @@ function renderFlat() {
   svg.setAttribute('height', (h * scale).toFixed(0));
 }
 new ResizeObserver(() => { if (state.sview !== '3d' && state.flat?.mol) renderFlat(); }).observe($('flat'));
-document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => setSview(b.dataset.sview)));
+// Slide between views (ui.js window.slideSwap); without ui.js, switch at once.
+const slide = (kind, from, to, fn) => window.slideSwap ? window.slideSwap(kind, from, to, fn) : fn();
+document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click', () => slide('sview', state.sview, b.dataset.sview, () => setSview(b.dataset.sview))));
 
 // ---------- side panel ----------
 
@@ -478,6 +488,7 @@ async function show(query, { cid: forcedCid } = {}) {
     state.facts = facts; state.extra = { ...res, query, src: struct.src };
     state.cid = cid || null; state.smiles = res.smiles || facts.SMILES || null;
     state.sdf2d = struct.dim === '2D' ? struct.sdf : null;
+    state.sdf = struct.sdf;   // the loaded record (molApp.sdf(), export)
     renderFlat();
     state.parentName = undefined;
     if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
@@ -491,6 +502,7 @@ async function show(query, { cid: forcedCid } = {}) {
     setStatus(struct.dim === '2D' ? 'Shown as a flat 2D layout: no 3D model exists for this one.'
       : struct.generated ? 'This 3D model was made in your browser. It shows one possible shape of a flexible molecule.' : '');
     try { history.replaceState(null, '', '#' + encodeURIComponent(query)); } catch {}
+    dispatchEvent(new CustomEvent('molecule-loaded', { detail: { query, cid: state.cid } }));
 
     if (res.cids.length > 1) {
       const t = await fetchTitles(res.cids.slice(1, 8)).catch(() => []);
@@ -582,8 +594,7 @@ function setStyle(style) {
   syncLabelsBtn();
 }
 document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
-  setStyle(b.dataset.style);
-  render();
+  slide('style', state.style, b.dataset.style, () => { setStyle(b.dataset.style); render(); });
 }));
 
 function toggle(btn, key, after) {
@@ -625,7 +636,7 @@ function setRenderer(r) {
   render();
   if (r === 'classic') { viewer.resize(); viewer.render(); }
 }
-document.querySelectorAll('[data-renderer]').forEach(b => b.addEventListener('click', () => setRenderer(b.dataset.renderer)));
+document.querySelectorAll('[data-renderer]').forEach(b => b.addEventListener('click', () => slide('renderer', state.renderer, b.dataset.renderer, () => setRenderer(b.dataset.renderer))));
 // studio.js is a module and loads after this script.
 addEventListener('studio-ready', () => { if (state.renderer === 'studio') setRenderer('studio'); });
 
@@ -639,10 +650,24 @@ window.molApp = {
   highlight: q => applyHighlight(q),
   load: q => run(q),
   resize: () => { viewer.resize(); viewer.render(); window.Studio?.resize(); },
-  setRenderer
+  setRenderer,
+  // Read-only view of the current state, for add-on modules (share, export, measure, compare).
+  // atoms: 3Dmol atom objects {index, elem, x, y, z, bonds}; bonds: [{a, b, order}].
+  current: () => ({
+    query: $('q').value.trim(), title: state.model ? $('title').textContent : '', cid: state.cid, smiles: state.smiles,
+    sview: state.sview, style: state.style, renderer: state.renderer, hl: $('hl').value.trim(),
+    iso: new Map(state.iso), atoms: state.atoms, bonds: state.bonds, loaded: !!state.model
+  }),
+  sdf: () => state.sdf || null,
+  canvas: () => useStudio() ? document.querySelector('#studio canvas') : document.querySelector('#viewer canvas'),
+  setSview: v => setSview(v),
+  setStyle: s => { setStyle(s); render(); },
+  setIsotopeAt: (index, A) => { if (A == null) state.iso.delete(index); else state.iso.set(index, A); isotopesChanged(); },
+  render: () => render(),
+  setStatus: (msg, err) => setStatus(msg, err)
 };
 
-const fromHash = () => decodeURIComponent(location.hash.slice(1));
+const fromHash = () => decodeURIComponent(location.hash.slice(1).split('?')[0]);   // "?…" holds share.js view settings
 addEventListener('hashchange', () => { const q = fromHash(); if (q && q !== $('q').value) run(q); });
 run(fromHash() || 'citric acid');
 }
