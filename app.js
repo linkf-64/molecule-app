@@ -141,6 +141,7 @@ const state = {
   sview: '3d',          // structure view: '3d', 'skeletal', 'displayed' or 'condensed' (struct2d.js)
   cid: null, smiles: null, sdf2d: null,
   local: false,         // true: the molecule came from a local file (filedrop.js), not PubChem
+  bondsGuessed: false,  // true: bonds found from distances (local .xyz or .pdb), all single
   flat: null,           // { key, mol } or { key, err }: the 2D record of the current compound
   flatZoom: 1,
   bondColors: (() => { try { return localStorage.getItem('mv-bondcolors') === '1'; } catch { return false; } })()
@@ -427,6 +428,7 @@ function renderFacts(f, extra) {
     ['IUPAC name', state.local ? null : iupacName(f), true],
     ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
     ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true, 'formula'],
+    ['Bond orders', state.bondsGuessed ? 'Guessed from distances and shown as single bonds.' : null, false, 'bondguess'],
     ['Molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
     ['Exact mass', exactMassText(f)],
     ['Molar mass with isotopes', isoMassText(), true],
@@ -686,6 +688,7 @@ function showStructure(job, o) {
   state.sdf2d = o.sdf2d;
   state.sdf = o.sdf;   // the loaded record (molApp.sdf(), export)
   state.local = !!o.local;
+  state.bondsGuessed = !!o.bondsGuessed;
   renderFlat();
   state.parentName = undefined;
   if (!state.isoRecord.size && facts.IUPACName) state.parentName = facts.IUPACName;
@@ -721,11 +724,11 @@ async function loadText(text, format, name) {
   $('q').value = '';
   renderAlts([], '');
   showStructure(job, {
-    text, format: info.format, key: `${job}:file:${name}`, local: true,
+    text, format: info.format, key: `${job}:file:${name}`, local: true, bondsGuessed: !!info.bondsGuessed,
     facts, extra: { query: info.title, how: 'local file', src: info.src || name },
     cid: null, smiles: null, sdf: info.format === 'sdf' ? text : null,
     sdf2d: info.format === 'sdf' && isFlatMolfile(text) ? text : null,
-    status: `Loaded ${name} (${n} ${n === 1 ? 'atom' : 'atoms'}) from your computer. Nothing was uploaded.` + (info.note ? ' ' + info.note : ''),
+    status: `Loaded ${name} (${n.toLocaleString('en')} ${n === 1 ? 'atom' : 'atoms'}) from your computer. Nothing was uploaded.` + (info.note ? ' ' + info.note : ''),
     hash: '', query: info.title
   });
   return n;
@@ -907,10 +910,13 @@ window.molApp = {
   setRenderer,
   // Read-only view of the current state, for add-on modules (share, export, measure, compare).
   // atoms: 3Dmol atom objects {index, elem, x, y, z, bonds}; bonds: [{a, b, order}].
+  // charge: Map atom index → formal charge. bondsGuessed: bonds from distances (all single).
+  // src: where the model came from, for example "water.xyz (XYZ)".
   current: () => ({
     query: $('q').value.trim(), title: state.model ? $('title').textContent : '', cid: state.cid, smiles: state.smiles,
     sview: state.sview, style: state.style, renderer: state.renderer, hl: $('hl').value.trim(),
-    iso: new Map(state.iso), atoms: state.atoms, bonds: state.bonds, loaded: !!state.model, local: state.local
+    iso: new Map(state.iso), atoms: state.atoms, bonds: state.bonds, loaded: !!state.model, local: state.local,
+    charge: new Map(state.charge), bondsGuessed: state.bondsGuessed, src: state.extra?.src || ''
   }),
   // A structure file as text: format 'sdf', 'mol2', 'xyz', 'pdb' (or null: detect). Returns a Promise.
   loadText: (text, format, name) => loadText(text, format, name),
