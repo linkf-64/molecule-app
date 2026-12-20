@@ -135,6 +135,8 @@ function atomMat(color, dim) {
 // --stage-light:1 (cryo.css): a light stage. Glass then uses normal blending
 // (additive light vanishes on white) and a stronger body.
 const stageLight = () => getComputedStyle(document.documentElement).getPropertyValue('--stage-light').trim() === '1';
+// Part of the atom radius left free of bond lines round the Glass symbol.
+const GLASS_TRIM = 0.5;
 const glassTint = color => new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.3);
 function glassMat(color, dim) {
   const light = stageLight();
@@ -298,8 +300,16 @@ function draw(s) {
     const colA = hlc || typed || (dim ? s.dimRod : st.split ? s.colorOf(A.elem) : plain);
     const colB = hlc || typed || (dim ? s.dimRod : st.split ? s.colorOf(B.elem) : plain);
     const glow = !!hlc || (!!st.glass && !dim);   // glass bond lines glow slightly
-    const pa = pos.get(bd.a), pb = pos.get(bd.b);
-    const mid = pa.clone().add(pb).multiplyScalar(0.5);
+    const ca = pos.get(bd.a), cb = pos.get(bd.b);
+    const mid = ca.clone().add(cb).multiplyScalar(0.5);
+    // Glass: the bond line stops a small gap before the symbol in the atom
+    // centre, so the line does not cross the letter (WORK LIST #2).
+    let pa = ca, pb = cb;
+    if (st.glass) {
+      const u = cb.clone().sub(ca).normalize();
+      pa = ca.clone().addScaledVector(u, st.atom(A.elem) * GLASS_TRIM);
+      pb = cb.clone().addScaledVector(u, -st.atom(B.elem) * GLASS_TRIM);
+    }
     if (bd.order === 4) {
       // Aromatic: solid rod on the bond axis, dashed rod inside the ring.
       addRod(pa, mid, st.rod, rodMat(colA, glow));
@@ -307,8 +317,8 @@ function draw(s) {
       const inward = ringInward(bd, pos, aroNb);
       if (inward) {
         const o = inward.multiplyScalar(st.gap * 1.25);
-        const d = pb.clone().sub(pa);
-        const p1 = pa.clone().addScaledVector(d, 0.18).add(o), p2 = pa.clone().addScaledVector(d, 0.82).add(o);
+        const d = cb.clone().sub(ca);
+        const p1 = ca.clone().addScaledVector(d, 0.18).add(o), p2 = ca.clone().addScaledVector(d, 0.82).add(o);
         addRod(p1, p2, st.rodN * 0.9, rodMat(hlc || typed || (dim ? s.dimRod : plain), glow), 5);
       }
       continue;
@@ -320,8 +330,8 @@ function draw(s) {
       addRod(mid, pb, st.rod, rodMat(colB, glow));
       const dir = s.spreadDir(A, B);
       const o = new THREE.Vector3(dir.x, dir.y, dir.z).multiplyScalar(st.gap * 1.25);
-      const d = pb.clone().sub(pa);
-      const p1 = pa.clone().addScaledVector(d, 0.18).add(o), p2 = pa.clone().addScaledVector(d, 0.82).add(o);
+      const d = cb.clone().sub(ca);
+      const p1 = ca.clone().addScaledVector(d, 0.18).add(o), p2 = ca.clone().addScaledVector(d, 0.82).add(o);
       addRod(p1, p2, st.rodN * 0.9, rodMat(hlc || typed || (dim ? s.dimRod : plain), glow), 5);
       continue;
     }
