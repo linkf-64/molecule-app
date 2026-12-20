@@ -1,0 +1,12 @@
+/* Element in context card (element-context.js), under the Atoms list.
+   Cryo look: white, hairline rows, body font for values. */
+.ectx{margin:12px 0 0;padding:12px 14px 10px;border:1px solid var(--rule);border-radius:var(--r);background:#fff;animation:fadein .25s var(--ease)}
+.ectx[hidden]{display:none}
+.ectx-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.ectx-head .dot{flex:none}
+.ectx-head h4{margin:0;font:600 16px/1.2 var(--title-font);color:var(--ink)}
+.ectx-sub{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.ectx dl{grid-template-columns:8.6em minmax(0,1fr);gap:0 12px;font-size:13.5px}
+.ectx dt,.ectx dd{padding:5px 0;border-bottom:1px solid #edf4fb}
+.ectx-src{margin:8px 0 6px;color:var(--muted);font-size:12px;line-height:1.4}
+.ectx .linkbtn{font-size:13.5px;min-height:28px}
