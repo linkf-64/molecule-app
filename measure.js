@@ -97,6 +97,8 @@ function init() {
     if (sel.length) setSel([]); else setOn(false);
   });
   addEventListener('molecule-loaded', () => setSel([]));
+  // Tool modes (Measure, Stereo, Swap atom): only one is on at a time.
+  addEventListener('tool-mode', e => { if (e.detail !== 'measure' && on) setOn(false); });
 
   // Clicks on the Studio canvas. Capture phase, no preventDefault: the orbit
   // controls still get every event, so drag-to-rotate works as before.
@@ -145,6 +147,7 @@ function setOn(v) {
   btn.classList.toggle('on', on);
   sel = [];
   update();
+  if (on) dispatchEvent(new CustomEvent('tool-mode', { detail: 'measure' }));
 }
 
 function setSel(s) { sel = s; update(); }

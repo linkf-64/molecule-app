@@ -298,7 +298,7 @@ if (typeof module === 'object' && module.exports) module.exports = api;
 
 if (typeof document === 'undefined') return;
 
-let on = false, overlay = null, cache = { key: null, res: null };
+let on = false, overlay = null, chip = null, cache = { key: null, res: null };
 const $ = id => document.getElementById(id);
 const studio = () => window.Studio;
 const app = () => window.molApp;
@@ -318,24 +318,46 @@ function current() {
 }
 
 function init() {
-  const measureSeg = $('measureBtn')?.closest('.seg');
-  const tools = measureSeg?.parentElement || document.querySelector('.tools');
+  // The button goes in the Tools group, after Measure (index.html .toolset).
+  const measureBtn = $('measureBtn');
+  const tools = measureBtn?.parentElement || document.querySelector('.tools');
   if (!tools) return;
-  const seg = document.createElement('div');
-  seg.className = 'seg stereo';
-  seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Stereo descriptors');
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.id = 'stereoBtn';
   btn.textContent = 'Stereo';
   btn.setAttribute('aria-pressed', 'false');
-  btn.title = 'Show CIP descriptors: R/S on stereocentres, E/Z on double bonds';
-  seg.appendChild(btn);
-  if (measureSeg) measureSeg.after(seg); else tools.appendChild(seg);
+  if (measureBtn) measureBtn.after(btn); else tools.appendChild(btn);
+
+  // Chip on the stage while Stereo is on: what the labels show, or why there are none.
+  const view = document.querySelector('.view3d');
+  if (view) {
+    chip = document.createElement('div');
+    chip.className = 'measure-readout stereo-readout';
+    chip.setAttribute('role', 'status');
+    chip.setAttribute('aria-live', 'polite');
+    chip.hidden = true;
+    view.appendChild(chip);
+  }
 
   btn.addEventListener('click', () => setOn(!on));
-  addEventListener('molecule-loaded', () => { factsRow(); updateMarkers(); });
+  addEventListener('molecule-loaded', () => { factsRow(); updateMarkers(); updateChip(); });
+  // Tool modes (Measure, Stereo, Swap atom): only one is on at a time.
+  addEventListener('tool-mode', e => { if (e.detail !== 'stereo' && on) setOn(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && on && !document.querySelector('.swap-banner:not([hidden])')) setOn(false); });
+
+  // The labels are Studio objects: the Classic renderer cannot show them.
+  const sync = () => {
+    const ok = !!studio() && app()?.current().renderer === 'studio';
+    btn.disabled = !ok;
+    btn.title = ok ? 'Show CIP descriptors: R/S on stereocentres, E/Z on double bonds'
+      : 'Stereo works in the Studio renderer only.';
+    if (!ok && on) setOn(false);
+  };
+  document.querySelectorAll('[data-renderer]').forEach(b =>
+    new MutationObserver(sync).observe(b, { attributes: true, attributeFilter: ['class'] }));
+  addEventListener('studio-ready', sync);
+  sync();
 
   // app.js rewrites #facts (innerHTML) on each render of the facts: put the row back.
   const facts = $('facts');
@@ -352,7 +374,7 @@ function hookStudio() {
   const S = studio();
   if (!S || S._stereoHooked) return;
   const draw = S.draw;
-  S.draw = function () { const r = draw.apply(this, arguments); updateMarkers(); return r; };
+  S.draw = function () { const r = draw.apply(this, arguments); updateMarkers(); updateChip(); return r; };
   S._stereoHooked = true;
   updateMarkers();
 }
@@ -363,6 +385,27 @@ function setOn(v) {
   btn.setAttribute('aria-pressed', String(on));
   btn.classList.toggle('on', on);
   updateMarkers();
+  updateChip();
+  if (on) dispatchEvent(new CustomEvent('tool-mode', { detail: 'stereo' }));
+}
+
+function updateChip() {
+  if (!chip) return;
+  chip.hidden = !on;
+  if (!on) return;
+  const res = current();
+  const t = document.createElement('strong');
+  t.textContent = 'Stereo (CIP)';
+  const line = document.createElement('span');
+  line.className = 'hint';
+  if (!res) line.textContent = 'Load a molecule.';
+  else if (res.note || (!res.centres.length && !res.bonds.length)) line.textContent = summary(res).replace(/\.?$/, '.');
+  else {
+    const n = res.centres.length, m = res.bonds.length;
+    line.textContent = [n && `${n} stereocentre${n > 1 ? 's' : ''} (R/S)`, m && `${m} double bond${m > 1 ? 's' : ''} (E/Z)`]
+      .filter(Boolean).join(', ') + ' labelled on the model.';
+  }
+  chip.replaceChildren(t, line);
 }
 
 function factsRow() {

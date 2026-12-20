@@ -287,8 +287,8 @@ function init() {
   $('swapCancel').addEventListener('click', () => cancelPick());
 
   btn.addEventListener('click', () => setOn(!on));
-  // Measure and Swap both use atom clicks: only one is on at a time.
-  $('measureBtn')?.addEventListener('click', () => { if (on) setOn(false); });
+  // Tool modes (Measure, Stereo, Swap atom): only one is on at a time.
+  addEventListener('tool-mode', e => { if (e.detail !== 'swap' && on) setOn(false); });
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (pick) { e.preventDefault(); cancelPick(); }
@@ -335,9 +335,9 @@ function setOn(v) {
   const btn = $('swapBtn');
   btn.setAttribute('aria-pressed', String(on));
   btn.classList.toggle('on', on);
-  if (on && $('measureBtn')?.getAttribute('aria-pressed') === 'true') $('measureBtn').click();
   chip.hidden = !on;
   if (on) fillAtoms();
+  if (on) dispatchEvent(new CustomEvent('tool-mode', { detail: 'swap' }));
 }
 
 function fillAtoms() {
@@ -520,13 +520,14 @@ function restore(u) {
 function initUndo() {
   const seg = $('swapBtn')?.closest('.seg');
   if (!seg || $('swapUndo')) return;
+  // An action, not a mode: a plain button after the Tools group, not inside it.
   const b = document.createElement('button');
   b.type = 'button';
   b.id = 'swapUndo';
   b.className = 'swap-undo';
-  b.textContent = 'Undo swap';
+  b.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5 4 8.5 7.5 12"/><path d="M4.5 8.5h7a4 4 0 0 1 0 8H9"/></svg>Undo swap';
   b.hidden = true;
-  seg.appendChild(b);
+  seg.after(b);
   b.addEventListener('click', runUndo);
   addEventListener('molecule-loaded', e => {
     const d = e.detail || {};
