@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="share.css?v=1">
 <link rel="stylesheet" href="history.css?v=1">
 <link rel="stylesheet" href="bonds-legend.css?v=1">
+<link rel="stylesheet" href="swap.css?v=1">
 </head>
 <body>
 <header class="bar">
@@ -103,6 +104,9 @@
       <div class="seg measure" role="group" aria-label="Measure tool">
         <button type="button" id="measureBtn" aria-pressed="false">Measure</button>
       </div>
+      <div class="seg swap" role="group" aria-label="Swap atom tool">
+        <button type="button" id="swapBtn" aria-pressed="false">Swap atom</button>
+      </div>
     </div>
     <form id="hlForm" class="hl" autocomplete="off">
       <span class="field"><input id="hl" type="search" placeholder="Highlight: bonds, hydrogen bonds, C=O…" aria-label="Highlight atoms or bonds"></span>
@@ -153,7 +157,7 @@
 <script src="struct2d.js?v=6"></script>
 <script src="app.js?v=35"></script>
 <script src="atom-view.js?v=2"></script>
-<script src="ptable.js?v=18"></script>
+<script src="ptable.js?v=19"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -163,6 +167,7 @@
 <script type="module" src="studio.js?v=30"></script>
 <script type="module" src="compare.js?v=2"></script>
 <script src="measure.js?v=3"></script>
+<script src="swap.js?v=1"></script>
 <script src="stereo.js?v=3"></script>
 <script src="share.js?v=2"></script>
 <script src="history.js?v=1"></script>

@@ -1,5 +1,6 @@
 // Periodic table view: grid of all 118 elements, a detail card, and links
 // back to the molecule (outline on elements in it, "highlight in molecule").
+// window.ptPick(symbol), when set (swap.js), receives tile clicks instead of the card.
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -147,7 +148,7 @@ document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click'
 $('ptMolecule').addEventListener('click', e => {
   if (e.target.dataset.atom) window.openElementCard(e.target.dataset.atom);
 });
-$('ptGrid').addEventListener('click', e => { const b = e.target.closest('.el'); if (b) { select(b.dataset.sym); if (matchMedia('(max-width:1100px)').matches) $('ptCard').scrollIntoView({block:'start'}); } });
+$('ptGrid').addEventListener('click', e => { const b = e.target.closest('.el'); if (b && window.ptPick) return window.ptPick(b.dataset.sym); if (b) { select(b.dataset.sym); if (matchMedia('(max-width:1100px)').matches) $('ptCard').scrollIntoView({block:'start'}); } });
 $('ptKey').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; catFilter = catFilter === b.dataset.cat ? null : b.dataset.cat; renderGrid(); });
 $('ptFind').addEventListener('keydown', e => {
   if(e.key==='Enter' && selected) {
