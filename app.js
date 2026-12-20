@@ -1,3 +1,86 @@
+// ---------- pure fact helpers (tested in tests/facts-mass.test.mjs) ----------
+// Global functions, outside the app block, so Node tests can load them.
+// They use chargeText, supNum, subNum and components from isotopes.js.
+
+const ELECTRON_MASS_U = 0.000548579909;
+
+// Mass of one nuclide: the chosen mass number, else the most abundant isotope,
+// else (no natural isotope) the longest-lived one from elements.json.
+function nuclideMass(sym, A, isotopes, elements) {
+  const list = isotopes?.[sym] || [];
+  if (A != null) { const i = list.find(x => x.massNumber === A); return i ? i.mass : null; }
+  let best = null;
+  for (const i of list) if (i.abundance > 0 && (!best || i.abundance > best.abundance)) best = i;
+  if (best) return best.mass;
+  const mA = elements?.[sym]?.massNumber;
+  const i = mA != null && list.find(x => x.massNumber === mA);
+  return i ? i.mass : null;
+}
+
+// Monoisotopic mass (Da) of the atoms, with the isotopes in isoMap
+// (atom index → mass number) and the electron-mass correction for the charge.
+function monoisotopicMass(atoms, isoMap, netCharge, isotopes, elements) {
+  let m = 0;
+  for (const a of atoms) {
+    const w = nuclideMass(a.elem, isoMap?.get(a.index), isotopes, elements);
+    if (w == null) return null;
+    m += w;
+  }
+  return m - (netCharge || 0) * ELECTRON_MASS_U;
+}
+
+// "Exact mass" value (Da, number) or null.
+// No isotope chosen: PubChem's value, corrected for the electron mass.
+// Isotopes chosen: computed from the atoms. If the computed unlabelled mass
+// differs from PubChem's by more than 0.001 Da (for example missing atoms in
+// the model), PubChem's value + the isotope shift is used.
+function exactMassValue(pubchemExact, atoms, isoMap, netCharge, isotopes, elements) {
+  const pc = parseFloat(pubchemExact);
+  const pcCorr = Number.isFinite(pc) ? pc - (netCharge || 0) * ELECTRON_MASS_U : null;
+  if (!isoMap?.size) return pcCorr ?? monoisotopicMass(atoms, null, netCharge, isotopes, elements);
+  const lab = monoisotopicMass(atoms, isoMap, netCharge, isotopes, elements);
+  if (lab == null) return null;
+  const unl = monoisotopicMass(atoms, null, netCharge, isotopes, elements);
+  if (pcCorr != null && unl != null && Math.abs(unl - pcCorr) > 0.001) return pcCorr + (lab - unl);
+  return lab;
+}
+
+// Formula order. Organic fragments (with C): Hill order. Inorganic fragments:
+// electropositive element first (IUPAC IR-4.4.2.1 sequence, simplified):
+// metals, then B…Tl, Pb…C, Bi…N, H, Po…S, At…Cl, O, F. So NH₄, H₃O, SO₄, ClO₄.
+const ION_SEQ = 'B Al Ga In Tl Pb Sn Ge Si C Bi Sb As P N H Po Te Se S At I Br Cl O F'.split(' ');
+function fragmentFormula(atoms, isoMap) {
+  const counts = new Map();
+  for (const a of atoms) {
+    const k = a.elem + '|' + (isoMap?.get(a.index) ?? '');
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const hasC = atoms.some(a => a.elem === 'C');
+  const rank = e => hasC ? (e === 'C' ? 0 : e === 'H' ? 1 : 2) : ION_SEQ.indexOf(e);
+  const keys = [...counts.keys()].sort((x, y) => {
+    const [ex, ax] = x.split('|'), [ey, ay] = y.split('|');
+    return rank(ex) - rank(ey) || ex.localeCompare(ey) || (+ax || 0) - (+ay || 0);
+  });
+  return keys.map(k => { const [e, A] = k.split('|'); const n = counts.get(k); return (A ? supNum(A) : '') + e + (n > 1 ? subNum(n) : ''); }).join('');
+}
+
+// Ions: one entry per connected fragment with a nonzero net charge, grouped:
+// [{ text: 'C₂H₃O₂⁻', n: 1 }, { text: 'Na⁺', n: 1 }]. Zwitterions (net 0) are not ions.
+function ionList(atoms, bonds, charge, isoMap) {
+  const byIndex = new Map(atoms.map(a => [a.index, a]));
+  const ions = new Map();
+  for (const part of components(atoms, bonds)) {
+    let q = 0;
+    for (const i of part) q += charge.get(i) || 0;
+    if (!q) continue;
+    const text = fragmentFormula(part.map(i => byIndex.get(i)), isoMap) + chargeText(q);
+    ions.set(text, (ions.get(text) || 0) + 1);
+  }
+  // Cations first, as in the formula of a salt.
+  return [...ions].map(([text, n]) => ({ text, n })).sort((p, q) => /⁺$/.test(q.text) - /⁺$/.test(p.text));
+}
+// ---------- end of pure fact helpers ----------
+
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -288,7 +371,7 @@ function renderFacts(f, extra) {
     ['PubChem name', state.isoRecord.size && !pubchemNameShown(f) ? f.IUPACName : null],
     ['Formula', state.iso.size ? esc(isotopeFormula(state.atoms, state.iso, netCharge())) : esc(pubchemFormulaText(f.MolecularFormula)), true, 'formula'],
     ['PubChem molar mass', f.MolecularWeight && `${f.MolecularWeight} g/mol`],
-    ['Exact mass', f.ExactMass && `${f.ExactMass} Da`],
+    ['Exact mass', exactMassText(f)],
     ['Molar mass with isotopes', isoMassText(), true],
     ['Charge', f.Charge ? String(f.Charge) : null],
     ['Ions', ionText()],
@@ -341,16 +424,22 @@ function isoMassText() {
 }
 
 // Ionic compounds: one formula unit, ions apart, no covalent rod.
+// One entry per charged fragment (CH₃COO⁻ as C₂H₃O₂⁻, not O⁻); zwitterions are not ions.
 function ionText() {
   if (state.parts < 2 || !state.charge.size) return null;
-  const ions = {};
-  for (const [i, c] of state.charge) {
-    const a = state.byIndex.get(i);
-    if (!a) continue;
-    const k = a.elem + chargeText(c);
-    ions[k] = (ions[k] || 0) + 1;
-  }
-  return Object.entries(ions).map(([k, n]) => `${k} × ${n}`).join(', ') + ' — one formula unit, ions shown apart (no covalent bond)';
+  const ions = ionList(state.atoms, state.bonds, state.charge, state.iso);
+  if (!ions.length) return null;
+  return ions.map(i => `${i.text} × ${i.n}`).join(', ') + ' — one formula unit, ions shown apart (no covalent bond)';
+}
+
+// Monoisotopic mass: PubChem's value without chosen isotopes, else computed
+// from the atoms; both with the electron-mass correction for the net charge.
+function exactMassText(f) {
+  const exact = !state.iso.size && !netCharge();
+  if (exact) return f.ExactMass ? `${f.ExactMass} Da` : null;
+  if (state.iso.size && !ISOTOPES) return null;
+  const m = exactMassValue(f.ExactMass, state.atoms, state.iso, netCharge(), ISOTOPES, ELEMENT_DATA);
+  return m == null ? null : `${m.toFixed(6)} Da`;
 }
 
 // ---------- isotope picker ----------
@@ -476,7 +565,7 @@ async function show(query, { cid: forcedCid } = {}) {
     state.charge = extras.charge;
     state.isoRecord = extras.iso;
     state.iso = new Map(extras.iso);
-    state.parts = separateIons(state.atoms, state.bonds).length;
+    state.parts = separateIons(state.atoms, state.bonds, extras.charge).length;
     syncAtomIsotopes();
     viewer.setHoverable({}, true, onHover, onUnhover);
     state.molKey = `${job}:${query}`;   // new key → Studio re-fits its camera
@@ -573,7 +662,7 @@ $('isoPanel').addEventListener('click', e => {
   state.iso = new Map(state.isoRecord);
   isotopesChanged();
 });
-loadIsotopeData().then(() => { if (state.model) renderIsotopes(); }).catch(() => { $('isoPanel').innerHTML = '<span class="tip">Could not load the isotope data.</span>'; });
+loadIsotopeData().then(() => { if (state.model) renderIsotopes(); if (state.facts) renderFacts(state.facts, state.extra); }).catch(() => { $('isoPanel').innerHTML = '<span class="tip">Could not load the isotope data.</span>'; });
 
 $('alts').addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) run(b.dataset.q); });
 

@@ -121,7 +121,8 @@ function drawStructure(mol, mode) {
   }
 
   // Label layout. The element symbol is always centred on its atom; the
-  // isotope number sits before it, the charge after it, and the H group
+  // isotope number sits before it, the charge after it (after the H group when
+  // that is on the right), and the H group
   // goes right, left, above or below: the side with the fewest collisions
   // with other labels and bonds wins.
   const FS = 17, W_UP = 11.2, W_LO = 9.2, W_SUB = 6.6, GAP = 2.5;
@@ -243,20 +244,21 @@ function drawStructure(mol, mode) {
     const col = ink2d(a.elem);
     out.push(`<g class="atom-label" data-atom="${a.i}">`);
     const t = (x, anchor, body, size = FS, dy = 0) => out.push(`<text x="${x.toFixed(1)}" y="${(p.y + 6 + dy).toFixed(1)}" text-anchor="${anchor}" fill="${col}" font-size="${size}" font-weight="600">${body}</text>`);
-    t(p.x, 'middle', a.elem);
-    if (a.iso) t(p.x - half, 'end', String(a.iso), 10, -7);
-    let right = p.x + half;
-    if (a.charge) { t(right, 'start', charge2d(a.charge), 11, -7); right += (Math.abs(a.charge) > 1 ? 2 : 1) * W_SUB; }
-    if (nH) {
-      const sub = nH > 1 ? `<tspan font-size="11" dy="4">${nH}</tspan>` : '';
-      if (side === 'right') t(right, 'start', `H${sub}`);
-      else if (side === 'left') {
-        // H₂ before the isotope number and the symbol: H₂¹³C, HO.
-        const end = p.x - half - isoW;
-        if (nH > 1) t(end, 'end', String(nH), 11, 4);
-        t(end - (nH > 1 ? W_SUB : 0), 'end', 'H');
-      } else t(p.x, 'middle', `H${sub}`, FS, side === 'up' ? -FS * 0.95 : FS * 0.95);
+    // Text goes in reading order: H₂ (left side), isotope, symbol, then
+    // H₄ (right side) and the charge after the whole group: NH₄⁺, OH⁻, H₃N⁺.
+    const sub = nH > 1 ? `<tspan font-size="11" dy="4">${nH}</tspan>` : '';
+    if (nH && side === 'left') {
+      // H₂ before the isotope number and the symbol: H₂¹³C, HO.
+      const end = p.x - half - isoW;
+      t(end - (nH > 1 ? W_SUB : 0), 'end', 'H');
+      if (nH > 1) t(end, 'end', String(nH), 11, 4);
     }
+    if (a.iso) t(p.x - half, 'end', String(a.iso), 10, -7);
+    t(p.x, 'middle', a.elem);
+    let right = p.x + half;
+    if (nH && side === 'right') { t(right, 'start', `H${sub}`); right += W_UP + (nH > 1 ? W_SUB : 0); }
+    if (a.charge) t(right, 'start', charge2d(a.charge), 11, -7);
+    if (nH && (side === 'up' || side === 'down')) t(p.x, 'middle', `H${sub}`, FS, side === 'up' ? -FS * 0.95 : FS * 0.95);
     out.push('</g>');
   }
   // Label boxes of the last drawing, one list per label (tests check overlaps).
@@ -269,14 +271,8 @@ const hasStereo2d = mol => mol.bonds.some(bd => bd.stereo === 1 || bd.stereo ===
 
 // ---------- condensed structural formula ----------
 
-// Group text for one atom: symbol, its H, its charge. Water-like single
-// atoms put H first (H₂O, H₂S, HCl).
 // An isotope label stays on the symbol: ²H, ¹³C.
 const isoSym2d = a => (a.iso ? sup2d(a.iso) : '') + a.elem;
-function atomText(mol, a, nH) {
-  const h = nH ? 'H' + (nH > 1 ? sub2d(nH) : '') : '';
-  return isoSym2d(a) + h + charge2d(a.charge);
-}
 
 // Molecular formula with isotope labels (²H₂O), Hill order. Null when the
 // record has no isotope labels: then the PubChem formula is correct.
@@ -316,39 +312,80 @@ function condensedFormula(mol) {
     }
   }
 
+  // Folded atoms: they are written inside the text of their host atom.
+  // - Terminal halogens on a carbon end (single bond, at most one other heavy
+  //   neighbour): CF₃COOH, CH₂ClCH₂Cl, not FC(F)₂COOH or ClCH₂CH₂Cl.
+  // - Terminal O on P, and on N with two or more of them (nitro, nitrate):
+  //   CH₃NO₂, HONO₂, PO(OH)₃. A bare "O" on N or P reads as a peroxide.
+  //   The formal charges of N⁺–O⁻ cancel and are not written.
+  const HAL = /^(F|Cl|Br|I)$/;
+  const folded = new Set(), hal = new Map(), oxo = new Map();
+  for (const a of heavy) {
+    const nb = heavyNb(mol, a);
+    if (a.elem === 'C') {
+      const h = nb.filter(x => x.bond.order === 1 && HAL.test(mol.atoms[x.to].elem) && heavyNb(mol, mol.atoms[x.to]).length === 1 && !mol.atoms[x.to].charge);
+      const rest = nb.filter(x => !h.includes(x));
+      if (h.length && rest.length <= 1 && rest.every(x => x.bond.order === 1)) {
+        hal.set(a.i, h.map(x => mol.atoms[x.to]));
+        h.forEach(x => folded.add(x.to));
+      }
+    } else if (a.elem === 'N' || a.elem === 'P') {
+      const o = nb.filter(x => { const b = mol.atoms[x.to]; return b.elem === 'O' && !b.iso && hCount(mol, b) === 0 && heavyNb(mol, b).length === 1; });
+      const other = nb.filter(x => !o.includes(x));
+      if (o.length && (a.elem === 'P' || o.length >= 2) && other.every(x => x.bond.order === 1)) {
+        oxo.set(a.i, o.map(x => mol.atoms[x.to]));
+        o.forEach(x => folded.add(x.to));
+      }
+    }
+  }
+  const nbs = a => heavyNb(mol, a).filter(x => !folded.has(x.to));
+  const core = heavy.filter(a => !folded.has(a.i));
+  // Text of one atom: symbol, H, folded O, charge, side groups, folded halogens.
+  const atomText = (a, nH, subs = '', hFirst = false) => {
+    const h = nH ? 'H' + (nH > 1 ? sub2d(nH) : '') : '';
+    const os = oxo.get(a.i) || [], hs = hal.get(a.i) || [];
+    const q = (a.charge || 0) + os.reduce((t, b) => t + (b.charge || 0), 0);
+    const cnt = {};
+    for (const b of hs) cnt[b.elem] = (cnt[b.elem] || 0) + 1;
+    const halText = Object.keys(cnt).sort().map(e => e + (cnt[e] > 1 ? sub2d(cnt[e]) : '')).join('');
+    const oText = os.length ? 'O' + (os.length > 1 ? sub2d(os.length) : '') : '';
+    return (hFirst ? h + isoSym2d(a) : isoSym2d(a) + h) + oText + charge2d(q) + subs + halText;
+  };
+  if (core.length === 1) return { text: atomText(core[0], hCount(mol, core[0])) };
+
   // Backbone: the path between two heavy atoms with the most carbons, then the most atoms.
   const path = (s, t) => {
     const prev = new Map([[s, -1]]), q = [s];
-    while (q.length) { const u = q.shift(); if (u === t) break; for (const x of heavyNb(mol, mol.atoms[u])) if (!prev.has(x.to)) { prev.set(x.to, u); q.push(x.to); } }
+    while (q.length) { const u = q.shift(); if (u === t) break; for (const x of nbs(mol.atoms[u])) if (!prev.has(x.to)) { prev.set(x.to, u); q.push(x.to); } }
     const p = []; for (let w = t; w !== -1; w = prev.get(w)) p.push(w); return p.reverse();
   };
-  const ends = heavy.filter(a => heavyNb(mol, a).length === 1).map(a => a.i);
-  // Ties: a carbon at the start (CH₃CH₂OH, not HOCH₂CH₃), then an end atom with H (COOH, not C(OH)O).
+  const ends = core.filter(a => nbs(a).length === 1).map(a => a.i);
+  // Ties: a carbon at the start (CH₃CH₂OH, not HOCH₂CH₃), then folded atoms at
+  // the end (CH₃CH₂Cl, HONO₂), then an end atom with H (COOH, not C(OH)O).
   let best = null, score = -1;
   for (const s of ends) for (const t of ends) {
     if (s === t) continue;
     const p = path(s, t);
     const c = p.filter(i => mol.atoms[i].elem === 'C').length;
-    const sc = c * 1e4 + p.length * 100 + (mol.atoms[s].elem === 'C' ? 10 : 0) + hCount(mol, mol.atoms[t]);
+    const sc = c * 1e4 + p.length * 100 + (mol.atoms[s].elem === 'C' ? 10 : 0) + (hal.has(t) || oxo.has(t) ? 8 : 0) + hCount(mol, mol.atoms[t]);
     if (sc > score) { score = sc; best = p; }
   }
 
   // A side group from atom u, entered from atom from: the longest chain first.
-  const depth = (u, from) => 1 + Math.max(0, ...heavyNb(mol, mol.atoms[u]).filter(x => x.to !== from).map(x => depth(x.to, u)));
+  const depth = (u, from) => 1 + Math.max(0, ...nbs(mol.atoms[u]).filter(x => x.to !== from).map(x => depth(x.to, u)));
   const branch = (u, from) => {
     const a = mol.atoms[u];
-    const kids = heavyNb(mol, a).filter(x => x.to !== from);
+    const kids = nbs(a).filter(x => x.to !== from);
     kids.sort((p, q) => depth(q.to, u) - depth(p.to, u));
-    let s = atomText(mol, a, hCount(mol, a));
     const main = kids[0];
-    s += groupSubs(kids.slice(1).map(x => subText(x, u)));
+    let s = atomText(a, hCount(mol, a), groupSubs(kids.slice(1).map(x => subText(x, u))));
     if (main) s += bondSym(a, mol.atoms[main.to], main.bond) + branch(main.to, u);
     return s;
   };
   const subText = (x, u) => {
     const b = mol.atoms[x.to];
-    // =O as a plain "O" (CH₃COCH₃); other double and triple bonds keep their sign.
-    if (x.bond.order === 2 && b.elem === 'O' && heavyNb(mol, b).length === 1) return 'O';
+    // =O on C or S as a plain "O" (CH₃COCH₃, HOSO₂OH); other double and triple bonds keep their sign.
+    if (x.bond.order === 2 && b.elem === 'O' && heavyNb(mol, b).length === 1 && /^(C|S)$/.test(mol.atoms[u].elem)) return 'O';
     const pre = x.bond.order === 2 ? '=' : x.bond.order === 3 ? '≡' : '';
     return pre + branch(x.to, u);
   };
@@ -373,22 +410,40 @@ function condensedFormula(mol) {
     return out;
   };
 
+  // A centre atom other than C or N with three or more equal groups and
+  // nothing else: PO(OH)₃, PO(OCH₃)₃.
+  for (const a of core) {
+    if (a.elem === 'C' || a.elem === 'N') continue;
+    const kids = nbs(a);
+    if (kids.length < 3) continue;
+    const subs = kids.map(x => subText(x, a.i));
+    let size = 1;
+    for (const x of kids) size += branchSize(x.to, a.i);
+    if (size === core.length && subs.every(t => t === subs[0])) {
+      return { text: atomText(a, hCount(mol, a), groupSubs(subs)), note: hasStereo2d(mol) ? 'A condensed formula does not show stereochemistry. Use the skeletal or displayed view.' : '' };
+    }
+  }
+  function branchSize(u, from) { return 1 + nbs(mol.atoms[u]).filter(x => x.to !== from).reduce((t, x) => t + branchSize(x.to, u), 0); }
+
   const tokens = [];
   best.forEach((u, idx) => {
     const a = mol.atoms[u];
     const prev = idx ? best[idx - 1] : -1, next = idx < best.length - 1 ? best[idx + 1] : -1;
-    const subs = heavyNb(mol, a).filter(x => x.to !== prev && x.to !== next).map(x => subText(x, u));
+    const subs = nbs(a).filter(x => x.to !== prev && x.to !== next).map(x => subText(x, u));
     // A first atom that is not carbon writes its H first: HOCH₂…, H₂NCH₂….
     const nH = hCount(mol, a);
-    let t = idx === 0 && a.elem !== 'C' && nH ? 'H' + (nH > 1 ? sub2d(nH) : '') + isoSym2d(a) + charge2d(a.charge) : atomText(mol, a, nH);
-    t += groupSubs(subs);
+    const t = atomText(a, nH, groupSubs(subs), idx === 0 && a.elem !== 'C' && nH > 0);
     let sym = '';
     if (next !== -1) {
       const x = a.nb.find(y => y.to === next);
       sym = bondSym(a, mol.atoms[next], x.bond);
     }
-    tokens.push({ t, sym, plain: !subs.length });
+    tokens.push({ t, sym, plain: !subs.length && !hal.has(u) });
   });
+  // A carboxylic acid at the start is written HOOC: HOOCCH₂NH₂, HOOCCOOH.
+  if (tokens.length > 2 && tokens[0].t === 'HO' && tokens[1].t === 'CO' && !tokens[1].sym && mol.atoms[best[2]].elem === 'C') {
+    tokens.splice(0, 2, { t: 'HOOC', sym: '', plain: false });
+  }
 
   // Runs of three or more equal plain backbone groups: CH₃(CH₂)₄CH₃.
   let text = '';

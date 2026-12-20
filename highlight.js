@@ -4,6 +4,7 @@
 //   hydrogen | H | hydorgen | oxygen, nitrogen
 //   bonds | hydrogen bonds | bonds to O | single | double bonds | triple | aromatic
 //   C=O | O-H | C-H | C#N | C~O (any order) | C:C (aromatic)
+//   carbonyl | hydroxyl | alcohol | OH | ring | CO, NO, CN (all caps = bond pair; Co, No = element)
 
 // Data colours. The first is the app's orange accent (design spec 3.3); the rest are not orange.
 const HIGHLIGHT_COLORS = ['#FF7A1A', '#E0457B', '#12A594', '#8A5CF6', '#C9A100'];
@@ -92,16 +93,65 @@ function elementFromWord(w) {
   if (ELEMENT_NAMES[t]) return t;                                    // exact symbol, e.g. "Co"
   const cap = t[0].toUpperCase() + t.slice(1).toLowerCase();
   if (t.length <= 2 && ELEMENT_NAMES[cap]) return cap;               // "h", "cl"
-  const low = t.toLowerCase().replace(/s$/, '').replace(/ atom$/, '');
-  if (NAME_ALIASES[low]) return NAME_ALIASES[low];
-  for (const [sym, name] of Object.entries(ELEMENT_NAMES)) if (name.toLowerCase() === low) return sym;
-  // Typos: nearest element name within 2 edits.
-  let best = null, bestD = 3;
-  for (const [sym, name] of Object.entries(ELEMENT_NAMES)) {
-    const d = editDistance(low, name.toLowerCase());
-    if (d < bestD) { bestD = d; best = sym; }
+  const full = t.toLowerCase().replace(/ atoms?$/, '');
+  const low = full.replace(/s$/, '');
+  for (const n of [full, low]) {
+    if (NAME_ALIASES[n]) return NAME_ALIASES[n];
+    for (const [sym, name] of Object.entries(ELEMENT_NAMES)) if (name.toLowerCase() === n) return sym;
   }
-  return low.length >= 4 ? best : null;
+  // Typos: only words of 5+ letters, and only 1 edit from an element name,
+  // so short chemistry words ("ring") never turn into elements ("zinc").
+  if (full.length < 5) return null;
+  for (const n of [full, low]) {
+    for (const [sym, name] of Object.entries(ELEMENT_NAMES)) if (editDistance(n, name.toLowerCase()) <= 1) return sym;
+  }
+  return null;
+}
+
+// Functional-group and structure words, checked before element names.
+// Each maps to a bond filter: (bond, elemA, elemB, inRing) → boolean.
+const GROUP_WORDS = {
+  carbonyl: { label: 'C=O (carbonyl) bonds', test: (bd, x, y) => bd.order === 2 && pair(x, y, 'C', 'O') },
+  hydroxyl: { label: 'O–H (hydroxyl) bonds', test: (bd, x, y) => pair(x, y, 'O', 'H') },
+  alcohol:  { label: 'O–H (hydroxyl) bonds', test: (bd, x, y) => pair(x, y, 'O', 'H') },
+  ring:     { label: 'ring bonds', test: (bd, x, y, ring) => ring },
+  cyclic:   { label: 'ring bonds', test: (bd, x, y, ring) => ring },
+  'aromatic ring': { label: 'aromatic bonds', test: bd => bd.order === 4 },
+};
+function pair(x, y, e1, e2) { return (x === e1 && y === e2) || (x === e2 && y === e1); }
+function groupFromWord(w) {
+  const low = w.toLowerCase();
+  return GROUP_WORDS[low] || GROUP_WORDS[low.replace(/s$/, '')] || null;
+}
+
+// "CO", "NO", "OH": all capitals, two 1-letter element symbols → that bond pair.
+// Mixed case ("Co", "No") stays the element.
+function bondPairFromCaps(t) {
+  if (!/^[A-Z]{2}$/.test(t) || !ELEMENT_NAMES[t[0]] || !ELEMENT_NAMES[t[1]]) return null;
+  return { kind: 'bond', order: 0, e1: t[0], e2: t[1], label: `${t[0]}–${t[1]} bonds` };
+}
+
+// Set of "a-b" keys for bonds in any ring (any size): the bond is not a bridge,
+// so its ends stay connected without it.
+function ringBondKeys(atoms, bonds) {
+  const adj = new Map(atoms.map(a => [a.index, []]));
+  for (const bd of bonds) { adj.get(bd.a)?.push(bd.b); adj.get(bd.b)?.push(bd.a); }
+  const keys = new Set();
+  for (const bd of bonds) {
+    if (!adj.has(bd.a) || !adj.has(bd.b)) continue;
+    const seen = new Set([bd.a]), q = [bd.a];
+    let found = false;
+    while (q.length && !found) {
+      const x = q.shift();
+      for (const y of adj.get(x)) {
+        if (x === bd.a && y === bd.b) continue;
+        if (y === bd.b) { found = true; break; }
+        if (!seen.has(y)) { seen.add(y); q.push(y); }
+      }
+    }
+    if (found) keys.add(bd.a + '-' + bd.b);
+  }
+  return keys;
 }
 
 // Isotope terms: "deuterium", "D", "tritium", "T", "13C", "¹³C", "C-13", "carbon-13".
@@ -133,6 +183,11 @@ function parseTerm(raw) {
   const low = subject.toLowerCase();
   if (/^(?:all|(?:all )?bonds?)$/i.test(t)) return { kind: 'bond', order: 0, label: 'bonds' };
   for (const [o, n] of Object.entries(BOND_NAMES)) if (low === n) return { kind: 'bond', order: +o, label: `${n} bonds` };
+  const group = groupFromWord(subject);
+  if (group) return { kind: 'bond', group, label: group.label };
+  if (low === 'oh' && subject !== 'Oh') return { kind: 'bond', group: GROUP_WORDS.hydroxyl, label: GROUP_WORDS.hydroxyl.label };
+  const caps = bondPairFromCaps(subject);
+  if (caps) return caps;
   const m = /^([A-Za-z]{1,2})\s*([-=#:~])\s*([A-Za-z]{1,2})$/.exec(subject);
   if (m) {
     const e1 = elementFromWord(m[1]), e2 = elementFromWord(m[3]);
@@ -157,6 +212,7 @@ function parseTerm(raw) {
 function evaluateQuery(query, atoms, bonds) {
   const terms = query.split(/[,;]|\band\b/i).map(s => s.trim()).filter(Boolean);
   const byIndex = new Map(atoms.map(a => [a.index, a]));
+  let ringKeys = null;
   return terms.map((term, i) => {
     const p = parseTerm(term);
     const color = HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length];
@@ -166,6 +222,11 @@ function evaluateQuery(query, atoms, bonds) {
       return { term, label: p.label, color, elem: p.elem, atoms: new Set(atoms.filter(hit).map(a => a.index)), bonds: [] };
     }
     const hits = bonds.filter(bd => {
+      if (p.group) {
+        if (!byIndex.has(bd.a) || !byIndex.has(bd.b)) return false;
+        ringKeys ??= ringBondKeys(atoms, bonds);
+        return p.group.test(bd, byIndex.get(bd.a).elem, byIndex.get(bd.b).elem, ringKeys.has(bd.a + '-' + bd.b));
+      }
       if (p.order && bd.order !== p.order) return false;
       if (p.elem) return hit(byIndex.get(bd.a)) || hit(byIndex.get(bd.b));
       if (!p.e1) return true;
