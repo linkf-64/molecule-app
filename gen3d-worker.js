@@ -12,7 +12,8 @@ importScripts('https://cdn.jsdelivr.net/npm/openchemlib@8.21.0/dist/openchemlib-
 
 const MMFF_MAX_ATOMS = 100;
 
-onmessage = ({ data: { id, smiles } }) => {
+onmessage = ({ data: { id, smiles, type } }) => {
+  if (type === 'canon') return canon(id, smiles);
   const t0 = Date.now();
   try {
     const mol = OCL.Molecule.fromSmiles(smiles);
@@ -36,3 +37,20 @@ onmessage = ({ data: { id, smiles } }) => {
     postMessage({ id, ok: false, error: String(e && e.message || e) });
   }
 };
+
+// Atom swap (swap.js): check a SMILES with OpenChemLib and return its canonical
+// form. A valence error in the new structure comes back as ok: false.
+function canon(id, smiles) {
+  try {
+    const mol = OCL.Molecule.fromSmiles(smiles);
+    // validate() also complains about charged ions ("unbalanced atom charge"):
+    // only a valence error stops the swap.
+    try { mol.validate(); } catch (e) {
+      const msg = String(e && e.message || e).replace(/^[\w$]+:\s*/, '');
+      if (/valence/i.test(msg)) throw new Error(msg);
+    }
+    postMessage({ id, ok: true, smiles: mol.toIsomericSmiles() });
+  } catch (e) {
+    postMessage({ id, ok: false, error: String(e && e.message || e).replace(/^[\w$]+:\s*/, '') });
+  }
+}
