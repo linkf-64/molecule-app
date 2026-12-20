@@ -68,6 +68,15 @@ check('hash listener compares with the last run', /addEventListener\('hashchange
 check('run() records its query', /function run\(q\) \{\n\s*lastRun = String\(q\)\.trim\(\);/.test(appSrc));
 check('a local file clears the last run', /\$\('q'\)\.value = '';\n\s*lastRun = '';/.test(appSrc));
 
+// The address bar follows the view, so Back restores each entry's view.
+check('sync: adds settings', S.syncedHash('#caffeine', 'caffeine', { view: 'skeletal', style: 'glass' }) === '#caffeine?view=skeletal&style=glass');
+check('sync: defaults drop the settings', S.syncedHash('#caffeine?style=glass', 'caffeine', { view: '3d', style: 'ballstick', r: 'studio' }) === '#caffeine');
+check('sync: no change gives null', S.syncedHash('#caffeine?style=glass', 'caffeine', { style: 'glass' }) === null);
+check('sync: another molecule in the hash gives null', S.syncedHash('#aspirin', 'caffeine', { style: 'glass' }) === null);
+check('sync: no molecule gives null', S.syncedHash('', '', { style: 'glass' }) === null && S.syncedHash('#x', '', {}) === null);
+check('sync: cid query', S.syncedHash('#cid%3A2244', 'cid:2244', { style: 'glass', hl: 'C=O' }) === '#cid%3A2244?style=glass&hl=C%3DO');
+check('sync: isotopes', S.syncedHash('#water', 'water', { iso: new Map([[1, 2]]) }) === '#water?iso=1:2');
+
 // MOL record and file names.
 const sdf = 'caffeine\n  -OEChem-\n\n 1  0  0     0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 O   0  0\nM  END\n> <PUBCHEM_COMPOUND_CID>\n2519\n\n$$$$\nnext\n';
 const mol = S.firstMolRecord(sdf);

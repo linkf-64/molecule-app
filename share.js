@@ -5,6 +5,8 @@
 // query: the search text or "cid:N". view: 3d|skeletal|displayed|condensed.
 // style: ballstick|glass|stick|sphere|line. r: studio|classic. hl: highlight query.
 // iso: atomIndex:massNumber pairs; "iso=-" means all atoms natural.
+// The address bar keeps these values up to date (syncHash), so each
+// history entry keeps its own view.
 // app.js loads the molecule from the part before "?". After the molecule
 // loads (molecule-loaded event), this file applies the other values once.
 // SDF/MOL export keeps the original record when there is one (a PubChem load
@@ -156,7 +158,18 @@ function fontFaces(css, family, weight) {
   return out;
 }
 
-const core = { parseHash, formatHash, firstMolRecord, fileBase, fontFaces, writeMolfile, molfileLimit, GUESSED_COMMENT, VIEWS, STYLES, RENDERERS, DEFAULTS };
+// The address bar hash that matches the shown view, or null when it must not
+// change: the hash names another molecule (a new load is under way) or no
+// molecule. s: { query, view, style, r, hl, iso } as for formatHash.
+// Used to keep each history entry's view settings, so Back restores the view.
+function syncedHash(locHash, loadedQuery, s) {
+  if (!loadedQuery) return null;
+  if (parseHash(locHash).query !== loadedQuery) return null;
+  const want = formatHash({ ...s, query: loadedQuery });
+  return parseHash(want).query === loadedQuery && want !== String(locHash || '') ? want : null;
+}
+
+const core = { parseHash, formatHash, syncedHash, firstMolRecord, fileBase, fontFaces, writeMolfile, molfileLimit, GUESSED_COMMENT, VIEWS, STYLES, RENDERERS, DEFAULTS };
 root.MolShare = core;
 if (typeof module !== 'undefined' && module.exports) module.exports = core;
 if (typeof document === 'undefined') return;
@@ -169,7 +182,9 @@ let baseIso = new Map();  // isotopes right after the load (the record's own)
 
 function takeHash() {
   const p = parseHash(location.hash);
-  if (!p.hasParams || !p.query) { pending = null; return; }
+  // No "?…" part: the default view (the address bar always holds the
+  // settings that differ from the defaults, see syncHash).
+  if (!p.query) { pending = null; return; }
   const cur = app()?.current();
   // Same molecule already shown: apply now. app.js reloads only if the
   // search field differs (cid runs); then apply again after that load.
@@ -198,9 +213,30 @@ addEventListener('molecule-loaded', e => {
   loadedQuery = e.detail?.query || '';
   baseIso = new Map(app()?.current().iso || []);
   if (pending && pending.query === loadedQuery) { const p = pending; pending = null; apply(p.params); }
+  syncHash();
 });
 addEventListener('hashchange', takeHash);
 takeHash();
+
+// Keep the view settings in the address bar (replaceState: no new history
+// entry). Then Back, Forward and a page reload restore the exact view.
+function syncHash() {
+  const c = app()?.current();
+  if (!c?.loaded || c.local || pending) return;
+  const h = syncedHash(location.hash, loadedQuery,
+    { view: c.sview, style: c.style, r: c.renderer, hl: c.hl, iso: isoChanged(c.iso) ? c.iso : null });
+  if (h) try { history.replaceState(history.state, '', h); } catch {}
+}
+let syncTimer = 0;
+const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncHash, 60); };
+for (const ev of ['click', 'change', 'submit', 'keyup']) document.addEventListener(ev, syncSoon, true);
+// The view, style and renderer buttons change after a short slide animation:
+// their "on" class tells when the new value is set.
+function watchButtons() {
+  const mo = new MutationObserver(syncSoon);
+  document.querySelectorAll('[data-sview],[data-style],[data-renderer]').forEach(el => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchButtons); else watchButtons();
 
 function isoChanged(cur) {
   if (cur.size !== baseIso.size) return true;
