@@ -22,3 +22,8 @@
 .swap-msg.err{color:var(--err-ink)}
 .swap-msg.swap-warn{color:var(--ink);font-weight:500}
 .swap-msg.swap-warn[hidden]{display:none}
+
+/* "Undo swap": a plain button next to Swap atom, shown after a swap loads. */
+.seg.swap .swap-undo[hidden]{display:none}
+.seg.swap .swap-undo{color:var(--bench-ink)}
+.seg.swap .swap-undo:focus-visible{outline:2px solid var(--select);outline-offset:2px}

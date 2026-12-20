@@ -91,6 +91,46 @@ const acetate = S.parseMolfile(molfile(['O', 'O', 'C', 'C', 'H', 'H', 'H'],
   [[1, 3, 1], [2, 3, 2], [3, 4, 1], [4, 5, 1], [4, 6, 1], [4, 7, 1]], { 1: -1 }));
 assert.equal(S.swapAtom(acetate, 1, 'S').smiles, 'CC([O-])=S');
 
+// Formal charges stay on the swapped atom; the H count follows the charged valence.
+r = S.swapAtom(ammonium, 0, 'P');
+assert.equal(r.ok, true, r.error);
+assert.equal(r.h, 4, 'phosphonium keeps 4 H');
+assert.equal(S.swapAtom(ammonium, 0, 'As').smiles, '[AsH4+]', 'arsonium');
+// Acetate O- → S- on the charged O: a thiolate (thioacetate anion).
+r = S.swapAtom(acetate, 0, 'S');
+assert.equal(r.ok, true, r.error);
+assert.equal(r.smiles, 'CC([S-])=O', 'thiolate');
+assert.equal(r.h, 0, 'S- with one bond has no H');
+assert.equal(S.swapAtom(acetate, 0, 'Se').smiles, 'CC([Se-])=O');
+// Methylammonium (no explicit H in the file): the other atoms keep their H count.
+const meNH3 = S.parseMolfile(molfile(['C', 'N'], [[1, 2, 1]], { 2: 1 }));
+assert.equal(S.swapAtom(meNH3, 1, 'P').smiles, 'C[PH3+]', 'methylphosphonium');
+assert.equal(S.swapAtom(meNH3, 0, 'Si').smiles, '[SiH3][NH3+]', 'the N+ keeps its charge and 3 H');
+// Impossible charges are rejected, and the message names the charge.
+// Tetramethylammonium: the N+ has 4 bonds to C, and the swap keeps the + charge.
+const nMe4 = S.parseMolfile(molfile(['N', 'C', 'C', 'C', 'C'], [[1, 2, 1], [1, 3, 1], [1, 4, 1], [1, 5, 1]], { 1: 1 }));
+assert.equal(S.swapAtom(nMe4, 0, 'P').smiles, 'C[P+](C)(C)C', 'tetramethylphosphonium');
+// H on the swapped atom is implicit: NH4+ → C+ is the methyl cation, not an error.
+assert.equal(S.swapAtom(ammonium, 0, 'C').smiles, '[CH3+]');
+r = S.swapAtom(nMe4, 0, 'C');
+assert.equal(r.ok, false, 'C+ cannot have 4 bonds');
+assert.match(r.error, /Atom 1 has a charge of \+1, and the swap keeps it\. Carbon with a charge of \+1 forms at most 3 bonds, but atom 1 has 4\./);
+r = S.swapAtom(nMe4, 0, 'O');
+assert.equal(r.ok, false, 'O+ (oxonium) has at most 3 bonds');
+assert.match(r.error, /Oxygen with a charge of \+1 forms at most 3 bonds/);
+r = S.swapAtom(nMe4, 0, 'B');
+assert.equal(r.ok, false, 'B+ has at most 2 bonds');
+assert.match(r.error, /Boron with a charge of \+1 forms at most 2 bonds, but atom 1 has 4/);
+r = S.swapAtom(acetate, 0, 'F');
+assert.equal(r.ok, false, 'F- forms no bonds');
+assert.match(r.error, /charge of −1.*Fluorine with a charge of −1 forms no bonds, but atom 1 has 1\./);
+r = S.swapAtom(acetate, 0, 'Ne');
+assert.equal(r.ok, false);
+assert.match(r.error, /noble gas/);
+assert.equal(S.valenceError('O', 0, [2], 3, 1), 'Oxygen forms at most 2 bonds here, but atom 1 has 3. Choose another element.');
+// A neutral atom that cannot take the bonds still gets the short message.
+assert.match(S.swapAtom(benzene, 0, 'O').error, /^Oxygen forms at most 2 bonds here/);
+
 // No explicit H at all in the file: H counts come from the valences.
 const noH = S.parseMolfile(molfile(['C', 'C', 'O'], [[1, 2, 1], [2, 3, 1]]));
 assert.equal(S.swapAtom(noH, 2, 'S').smiles, 'CCS');
@@ -99,6 +139,8 @@ assert.equal(S.swapAtom(noH, 2, 'S').smiles, 'CCS');
 assert.equal(S.statusText(2, 'C', 'Si'), 'Swapped atom 3: C → Si. Building the new model…');
 assert.equal(S.bannerText(2, 'C'), 'Choose the new element for atom 3, carbon (C)');
 assert.equal(S.parseMolfile('not a molfile'), null);
+assert.equal(S.undoText(0, 'O', 'Ethanol'), 'Undo: atom 1 is O again. Now showing Ethanol.');
+assert.equal(S.undoText(4, 'C', ''), 'Undo: atom 5 is C again. Now showing the previous molecule.');
 
 // Warning before the swap loses stereo or isotope labels (Geeps QA, 20 December 2026).
 assert.equal(S.lossNote(0, 0), '');
