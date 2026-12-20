@@ -85,7 +85,27 @@ function fileBase(title) {
   return s || 'molecule';
 }
 
-const core = { parseHash, formatHash, firstMolRecord, fileBase, VIEWS, STYLES, RENDERERS, DEFAULTS };
+// Font files for one family and weight in a Google Fonts stylesheet: the
+// "latin" and "latin-ext" subsets only, each file once. Used to put Lexend
+// inside the exported 2D SVG (an SVG drawn as an image cannot use page fonts).
+function fontFaces(css, family, weight) {
+  const out = [];
+  const re = /\/\*\s*([\w-]+)\s*\*\/\s*@font-face\s*\{([^}]*)\}/g;
+  let m;
+  while ((m = re.exec(String(css || '')))) {
+    const [, subset, body] = m;
+    if (subset !== 'latin' && subset !== 'latin-ext') continue;
+    const fam = /font-family:\s*['"]?([^;'"]+)['"]?\s*;/.exec(body)?.[1];
+    const w = /font-weight:\s*([\d ]+);/.exec(body)?.[1].trim().split(/\s+/).map(Number);
+    const url = /src:\s*url\(\s*['"]?([^)'"]+)['"]?\s*\)/.exec(body)?.[1];
+    if (fam !== family || !w || !url || !/^https:\/\/fonts\.gstatic\.com\//.test(url)) continue;
+    if (w.length === 1 ? w[0] !== weight : (weight < w[0] || weight > w[1])) continue;
+    if (!out.some(f => f.url === url)) out.push({ subset, url });
+  }
+  return out;
+}
+
+const core = { parseHash, formatHash, firstMolRecord, fileBase, fontFaces, VIEWS, STYLES, RENDERERS, DEFAULTS };
 root.MolShare = core;
 if (typeof module !== 'undefined' && module.exports) module.exports = core;
 if (typeof document === 'undefined') return;
@@ -219,6 +239,29 @@ async function png3d() {
   return toPng(onWhite(img, img.naturalWidth, img.naturalHeight));
 }
 
+// @font-face rules for Lexend 600 with the font data inline, for the SVG
+// export. Uses the page's Google Fonts stylesheet (cached by sw.js).
+// Offline or on error: '' (the PNG then uses a system font), tried again next time.
+let lexendCss = null;
+const blobDataUrl = blob => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
+function embeddedLexend() {
+  if (lexendCss) return lexendCss;
+  lexendCss = (async () => {
+    const href = [...document.querySelectorAll('link[rel="stylesheet"]')].map(l => l.href).find(h => h.startsWith('https://fonts.googleapis.com/'));
+    if (!href) throw new Error('no font stylesheet');
+    const faces = core.fontFaces(await (await fetch(href)).text(), 'Lexend', 600);
+    if (!faces.length) throw new Error('no Lexend face');
+    const rules = [];
+    for (const f of faces) {
+      const r = await fetch(f.url);
+      if (!r.ok) throw new Error('font ' + r.status);
+      rules.push(`@font-face{font-family:'Lexend';font-weight:600;src:url(${await blobDataUrl(await r.blob())}) format('woff2');}`);
+    }
+    return rules.join('');
+  })().catch(() => { lexendCss = null; return ''; });
+  return lexendCss;
+}
+
 async function png2d() {
   const flat = document.getElementById('flat');
   const svg = flat.querySelector('.sheet svg');
@@ -228,6 +271,12 @@ async function png2d() {
     const w = Math.round((vw || svg.clientWidth) * scale), h = Math.round((vh || svg.clientHeight) * scale);
     const copy = svg.cloneNode(true);
     copy.setAttribute('width', w); copy.setAttribute('height', h);
+    const fontCss = await embeddedLexend();
+    if (fontCss) {
+      const st = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      st.textContent = fontCss;
+      copy.insertBefore(st, copy.firstChild);
+    }
     const text = new XMLSerializer().serializeToString(copy);
     const img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text));
     const pad = 24 * scale;
@@ -240,8 +289,12 @@ async function png2d() {
   }
   // Condensed view: text only; draw the lines of the sheet.
   const lines = [...flat.querySelectorAll('.sheet .cond, .sheet .sub')].map(el => ({ text: el.textContent, big: el.classList.contains('cond') }));
-  if (!lines.length) throw new Error('The 2D view is not ready.');
+  if (!lines.length) {
+    throw new Error(flat.querySelector('.msg') ? 'this view shows no structure for this molecule. Use the 3D, skeletal or displayed view.' : 'the 2D view is not ready.');
+  }
   const font = big => big ? `600 ${40 * scale}px "Exo 2", Lexend, system-ui, sans-serif` : `${15 * scale}px Lexend, system-ui, sans-serif`;
+  // Canvas text uses the page fonts only when they are loaded.
+  try { await Promise.all([document.fonts.load(font(true)), document.fonts.load(font(false))]); } catch {}
   const meas = document.createElement('canvas').getContext('2d');
   let w = 0;
   for (const l of lines) { meas.font = font(l.big); w = Math.max(w, meas.measureText(l.text).width); }

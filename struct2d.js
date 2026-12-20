@@ -264,7 +264,7 @@ function drawStructure(mol, mode) {
   // Label boxes of the last drawing, one list per label (tests check overlaps).
   drawStructure.boxes = [...placed.values()].map(l => [l.raw]);
   const title = mode === 'skeletal' ? 'Skeletal formula' : 'Displayed formula';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${title}" font-family="IBM Plex Sans, system-ui, sans-serif">${out.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" role="img" aria-label="${title}" font-family="Lexend, system-ui, sans-serif">${out.join('')}</svg>`;
 }
 
 const hasStereo2d = mol => mol.bonds.some(bd => bd.stereo === 1 || bd.stereo === 6);
