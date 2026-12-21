@@ -67,6 +67,7 @@ function renderCard() {
     ['Block', e.block + '-block'],
     ['Electron config.', e.config.replace(/([spdf])(\d+)/g, '$1<sup>$2</sup>')],
     ['Electronegativity', e.electronegativity ?? '—'],
+    ['Covalent radius', e.covalentRadius != null ? `<span title="Single-bond covalent radius, Pyykkö &amp; Atsumi 2009, Chem. Eur. J. 15, 186–197 (doi:10.1002/chem.200800987)">${e.covalentRadius} pm</span> <small style="color:var(--muted)">(Pyykkö &amp; Atsumi 2009)</small>` : '—'],
     ['State at 20 °C', cap(e.state)],
     ['CPK colour', `<span class="dot sm" style="background:${cpk}"></span>${cpk}`]
   ];
