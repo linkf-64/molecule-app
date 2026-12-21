@@ -84,3 +84,9 @@ html.cmp-on body{overflow:hidden}
   .stagebar .cmp-open{font-size:11px;padding:0 4px}
   .stagebar .sview button{padding:0 2px}
 }
+
+/* The panel slides with the Molecule page when the tab changes (compare.js, chemicule-view). */
+html[data-vt-kind=view] .cmp{view-transition-name:page-compare}
+::view-transition-group(page-compare){animation:none}
+::view-transition-old(page-compare){animation:var(--dur-slow-spatial,500ms) var(--ease-spatial,ease) both vt-out,var(--dur-default-effects,180ms) var(--ease-effects,ease) both vt-fade-out}
+::view-transition-new(page-compare){animation:var(--dur-slow-spatial,500ms) var(--ease-spatial,ease) both vt-in,var(--dur-default-effects,180ms) 60ms var(--ease-effects,ease) both vt-fade-in}

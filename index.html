@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Exo+2:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=33">
 <link rel="stylesheet" href="cryo.css?v=11">
-<link rel="stylesheet" href="compare.css?v=4">
+<link rel="stylesheet" href="compare.css?v=5">
 <link rel="stylesheet" href="measure.css?v=1">
 <link rel="stylesheet" href="ai.css?v=5">
 <link rel="stylesheet" href="stereo.css?v=3">
@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="swap.css?v=4">
 <link rel="stylesheet" href="filedrop.css?v=1">
 <link rel="stylesheet" href="element-context.css?v=1">
-<link rel="stylesheet" href="protein.css?v=3">
+<link rel="stylesheet" href="protein.css?v=4">
 </head>
 <body>
 <header class="bar">
@@ -189,7 +189,11 @@
     </div>
     <div id="secondProtein" hidden>
       <h3 id="secondCaption"></h3>
-      <div class="protstage"><div id="secondViewer" aria-label="Second protein model"></div></div>
+      <div class="protstage"><div id="secondViewer" aria-label="Second protein model"></div>
+        <div class="seg zoom" role="group" aria-label="Second protein view">
+          <button type="button" id="secondReset" class="fit" aria-label="Fit the second protein" title="Fit">Fit</button>
+        </div>
+      </div>
     </div>
     <div id="pairResults" hidden></div>
     <aside id="protInfo" class="ptcard protinfo"><p class="tip">Loading…</p></aside>
@@ -231,7 +235,7 @@
 } }
 </script>
 <script type="module" src="studio.js?v=35"></script>
-<script type="module" src="compare.js?v=4"></script>
+<script type="module" src="compare.js?v=5"></script>
 <script src="measure.js?v=5"></script>
 <script src="swap.js?v=5"></script>
 <script src="stereo.js?v=4"></script>
@@ -241,7 +245,7 @@
 <script src="ui.js?v=26"></script>
 <script src="filedrop.js?v=2"></script>
 <script src="protein-core.js?v=2"></script>
-<script src="protein.js?v=4"></script>
+<script src="protein.js?v=5"></script>
 <script src="ai.js?v=7"></script>
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
