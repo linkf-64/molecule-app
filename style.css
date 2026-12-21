@@ -319,6 +319,16 @@ a{color:var(--nitrogen)}
 .gearbody .gearhelp[hidden]{display:none}
 .gearbody .gearhelp p{margin:0 0 6px}
 .gearbody .gearhelp p:last-child{margin:0}
+@media (max-width:480px), (max-height:600px){
+  .gearbody{
+    position:fixed;
+    top:auto;
+    right:max(12px,env(safe-area-inset-right));
+    bottom:max(12px,env(safe-area-inset-bottom));
+    max-height:min(550px,calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+}
+
 
 /* Long values in the data sheet (for example the IUPAC name of a peptide):
    three lines, then "Show all". */
