@@ -109,10 +109,24 @@ async function load(q) {
   }
 }
 
+// 3Dmol resizes (130-180 ms) each time its box comes into view (tab change), also at
+// the same size. Stop its own watchers and resize only when the box really changes.
+function steadyResize(v, el) {
+  v.divwatcher?.disconnect(); v.intwatcher?.disconnect();
+  let box = el.clientWidth + 'x' + el.clientHeight;
+  new ResizeObserver(() => {
+    if (!el.clientWidth || !el.clientHeight) return;   // hidden tab
+    const b = el.clientWidth + 'x' + el.clientHeight;
+    if (b === box) return;
+    box = b; v.resize(); v.render();
+  }).observe(el);
+  return v;
+}
+
 function show(pdb, cif, ent) {
   id = pdb; entry = ent; picked = null; chainSel = null;
   if (!viewer) {
-    viewer = $3Dmol.createViewer($('protViewer'), { backgroundColor: 'white', antialias: true });
+    viewer = steadyResize($3Dmol.createViewer($('protViewer'), { backgroundColor: 'white', antialias: true }), $('protViewer'));
     // On touch, hover would stick: use a tap (click) to show a residue there.
     viewer.setHoverDuration?.(80);
   }
@@ -528,7 +542,7 @@ async function compareProtein(q) {
     if (run !== pairJob) return;
     $('secondProtein').hidden = false;
     $('protView').classList.add('paired');
-    secondViewer ??= $3Dmol.createViewer($('secondViewer'), {backgroundColor:'white', antialias:true});
+    secondViewer ??= steadyResize($3Dmol.createViewer($('secondViewer'), {backgroundColor:'white', antialias:true}), $('secondViewer'));
     secondViewer.clear();
     const model = secondViewer.addModel(cif, 'cif');
     const atoms = model.selectedAtoms({});
@@ -582,11 +596,16 @@ pairToggle.onclick = () => {
   }
 };
 
+let shownBox = '';
 window.protApp = {
   contextForAI,
   shown() {
     if (!started) { started = true; load('4HHB'); }
-    else if (viewer && level !== 'primary') requestAnimationFrame(() => { viewer.resize(); viewer.render(); if (pairOpen()) updatePair(); });
+    // Resize only when the stage box changed while away (3Dmol resize costs about 130 ms).
+    else if (viewer && level !== 'primary') requestAnimationFrame(() => {
+      const el = $('protViewer'), box = el.clientWidth + 'x' + el.clientHeight;
+      if (box !== shownBox) { shownBox = box; viewer.resize(); viewer.render(); if (pairOpen()) updatePair(); }
+    });
   },
   load,
   _state: () => ({ id, level, chainSel, assembly: structures?.phase, chains: chains.map(c => [c.chain, c.kind, c.residues.length]), ss: P.ssSummary(protChains.flatMap(c => c.residues)) })

@@ -136,6 +136,9 @@ const stageColor = () => getComputedStyle(document.documentElement).getPropertyV
 const stageClear = () => getComputedStyle(document.documentElement).getPropertyValue('--stage-clear').trim() === '1';
 const classicBg = () => stageClear() ? '#ffffff' : stageColor();
 const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: classicBg(), antialias: true });
+// 3Dmol resizes (130-180 ms) each time its box comes into view, also at the same size.
+// Stop its own watchers; resizeClassic() below resizes only when the size changes.
+viewer.divwatcher?.disconnect(); viewer.intwatcher?.disconnect();
 // Call again after a theme change.
 const applyClassicStage = () => { viewer.setBackgroundColor(classicBg(), 1); viewer.render(); };
 addEventListener('themechange', applyClassicStage);
@@ -367,7 +370,7 @@ function setSview(v) {
   document.querySelector('.only3d').hidden = flat;
   document.querySelector('.only2d').hidden = !flat;
   if (flat) { state.flatZoom = 1; renderFlat(); }
-  else { viewer.resize(); viewer.render(); window.Studio?.resize(); }
+  else { resizeClassic(true); window.Studio?.resize(); }
 }
 
 function renderFlat() {
@@ -924,7 +927,7 @@ function setRenderer(r) {
   window.Studio?.show(r === 'studio');
   applySpin();
   if (r === 'studio' || classicStale) render();
-  if (r === 'classic') { viewer.resize(); viewer.render(); }
+  if (r === 'classic') resizeClassic(true);
 }
 // Other tabs: stop the Classic spin; it starts again on the Molecule tab.
 addEventListener('chemicule-view', e => { if (e.detail === 'molecule') applySpin(); else viewer.spin(false); });
@@ -932,7 +935,18 @@ document.querySelectorAll('[data-renderer]').forEach(b => b.addEventListener('cl
 // studio.js is a module and loads after this script.
 addEventListener('studio-ready', () => { if (state.renderer === 'studio') setRenderer('studio'); });
 
-const ro = new ResizeObserver(() => { viewer.resize(); viewer.render(); });
+// 3Dmol resize (setViewport) costs about 130 ms. Resize Classic only when it
+// shows and its box changed; a hidden page has a 0 x 0 box, so skip that too.
+var classicBox = '';   // var: setRenderer can run before this line
+function resizeClassic(force) {
+  const el = $('viewer');
+  if (state.renderer !== 'classic' || !el.clientWidth || !el.clientHeight) return;
+  const box = el.clientWidth + 'x' + el.clientHeight;
+  if (!force && box === classicBox) return;
+  classicBox = box;
+  viewer.resize(); viewer.render();
+}
+const ro = new ResizeObserver(() => resizeClassic());
 ro.observe($('viewer'));
 
 // Used by the periodic table view (ptable.js).
@@ -941,7 +955,7 @@ window.molApp = {
   title: () => state.model ? $('title').textContent : '',
   highlight: q => applyHighlight(q),
   load: q => run(q),
-  resize: () => { viewer.resize(); viewer.render(); window.Studio?.resize(); },
+  resize: () => { resizeClassic(); if (useStudio()) window.Studio.resize(); },
   setRenderer,
   // Read-only view of the current state, for add-on modules (share, export, measure, compare).
   // atoms: 3Dmol atom objects {index, elem, x, y, z, bonds}; bonds: [{a, b, order}].
