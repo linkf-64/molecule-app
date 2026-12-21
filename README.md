@@ -38,6 +38,8 @@ The app must run from a web server, because it gets data from PubChem, OPSIN and
 | `isotopes.js` | Charges and isotopes from the SDF, ion layout, isotope data and molar mass estimate |
 | `studio.js` | Studio and Glass renderer (Three.js) |
 | `ptable.js` | Periodic table view |
+| `protein.js`, `protein.css` | Proteins tab: loads an RCSB PDB entry (mmCIF, GraphQL facts, full-text search) and shows primary, secondary, tertiary and quaternary structure with 3Dmol.js |
+| `protein-core.js` | Proteins tab helpers without DOM or network (tested in `tests/protein.test.mjs`) |
 | `data/elements.json` | Data for the 118 elements |
 | `data/isotopes.json` | Isotope masses (u), abundance (%) and half-lives. Source: Mendeleev 1.4.0 (see `data/Mendeleev-LICENSE.txt`), from Geeps' Orbit archive |
 | `tests/m4.test.mjs` | M4 checks: `node tests/m4.test.mjs` (needs network access to PubChem) |

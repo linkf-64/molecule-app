@@ -138,7 +138,9 @@ function setView(v) {
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   document.querySelector('.layout').hidden = v !== 'molecule';
   $('tableView').hidden = v !== 'table';
+  $('proteinView').hidden = v !== 'protein';
   if (v === 'table') { renderGrid(); renderCard(); }
+  else if (v === 'protein') window.protApp?.shown();
   else window.molApp?.resize();
 }
 const curView = () => document.querySelector('[data-view].on')?.dataset.view || 'molecule';

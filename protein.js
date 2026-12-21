@@ -1,0 +1,351 @@
+// Protein tab: load an entry from the RCSB Protein Data Bank and show its
+// primary, secondary, tertiary and quaternary structure.
+// - Structure: mmCIF from files.rcsb.org, drawn with 3Dmol.js (already loaded for Classic).
+// - Facts: data.rcsb.org GraphQL (title, method, chains, assembly).
+// - Name search: search.rcsb.org full-text search.
+// Pure helpers are in protein-core.js (tested in tests/protein.test.mjs).
+{
+const P = window.ProteinCore;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const SS_COL = { h: '#d6336c', s: '#f08c00', c: '#a9bccf' };
+const SS_NAME = { h: 'α-helix', s: 'β-strand', c: 'Coil and turns' };
+const CLASS_COL = { np: '#f3cf55', polar: '#7fd6a1', acid: '#f07b7b', base: '#6fb0f7', na: '#c3a2f7', x: '#cdd8e3' };
+const CHAIN_COLS = ['#1466b0', '#ff7a1a', '#2f9e44', '#ae3ec9', '#e03131', '#0c8599', '#e8a400', '#5c7cfa', '#d6336c', '#74b816'];
+const WATER = ['HOH', 'WAT', 'DOD', 'H2O'];
+const LEVEL_NOTE = {
+  primary: '<b>Primary structure</b>: the order of amino acids in each chain, from the N-terminus to the C-terminus. Peptide bonds join them.',
+  secondary: '<b>Secondary structure</b>: local folds that hydrogen bonds in the backbone hold in place. <span class="sw" style="--c:#d6336c"></span>α-helices, <span class="sw" style="--c:#f08c00"></span>β-strands, <span class="sw" style="--c:#a9bccf"></span>coil and turns.',
+  tertiary: '<b>Tertiary structure</b>: the complete 3D fold of one chain. The colour runs from blue at the N-terminus to red at the C-terminus.',
+  quaternary: '<b>Quaternary structure</b>: how separate chains fit together into one complex. Each chain has its own colour.'
+};
+
+let viewer = null, chains = [], protChains = [], entry = null, qinfo = null, ligands = [];
+let level = 'secondary', chainSel = null, id = null, job = 0, started = false, picked = null;
+
+// ---------- network ----------
+
+async function gql(pdb) {
+  const query = `{entry(entry_id:"${pdb}"){rcsb_id struct{title} exptl{method}
+    rcsb_entry_info{resolution_combined molecular_weight deposited_polymer_monomer_count polymer_entity_count}
+    rcsb_accession_info{initial_release_date}
+    polymer_entities{rcsb_polymer_entity{pdbx_description} entity_poly{pdbx_strand_id rcsb_entity_polymer_type}
+      rcsb_entity_source_organism{scientific_name}}
+    nonpolymer_entities{nonpolymer_comp{chem_comp{id name}}}
+    assemblies{rcsb_struct_symmetry{oligomeric_state stoichiometry kind}}}}`;
+  const r = await fetch('https://data.rcsb.org/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
+  if (!r.ok) throw new Error('RCSB data ' + r.status);
+  return (await r.json()).data?.entry || null;
+}
+
+async function search(q) {
+  const body = { query: { type: 'terminal', service: 'full_text', parameters: { value: q } }, return_type: 'entry',
+    request_options: { paginate: { start: 0, rows: 8 }, results_content_type: ['experimental'] } };
+  const r = await fetch('https://search.rcsb.org/rcsbsearch/v2/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 204) return [];
+  if (!r.ok) throw new Error('RCSB search ' + r.status);
+  const ids = ((await r.json()).result_set || []).map(x => x.identifier).filter(x => /^[0-9][A-Z0-9]{3}$/.test(x));
+  if (!ids.length) return [];
+  const t = await fetch('https://data.rcsb.org/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: `{entries(entry_ids:${JSON.stringify(ids)}){rcsb_id struct{title}}}` }) })
+    .then(x => x.json()).catch(() => null);
+  const title = new Map((t?.data?.entries || []).map(e => [e.rcsb_id, e.struct?.title]));
+  return ids.map(i => ({ id: i, title: title.get(i) || '' }));
+}
+
+// ---------- loading ----------
+
+function status(msg, err) {
+  const s = $('protStatus');
+  s.textContent = msg || '';
+  s.classList.toggle('err', !!err);
+  s.hidden = !msg;
+}
+
+function busy(on) { $('protGo').disabled = on; $('protView').classList.toggle('loading', on); }
+
+async function load(q) {
+  q = String(q || '').trim();
+  if (!q) return;
+  const my = ++job;
+  $('protQ').value = q;
+  busy(true);
+  try {
+    let pdb = P.pdbId(q) || P.featured(q)?.id;
+    if (!pdb) {
+      status('Searching the Protein Data Bank…');
+      const hits = await search(q);
+      if (my !== job) return;
+      if (!hits.length) { status(`No PDB entry found for “${q}”. Try a 4-character PDB ID, for example 4HHB.`, true); renderAlts([]); return; }
+      pdb = hits[0].id;
+      renderAlts(hits, pdb);
+    } else if (!$('protAlts').querySelector(`[data-id="${pdb}"]`)) renderAlts([]);
+    status(`Loading ${pdb} from the RCSB PDB…`);
+    const [cif, ent] = await Promise.all([
+      fetch(`https://files.rcsb.org/download/${pdb}.cif`).then(r => {
+        if (r.status === 404) throw new Error(`PDB entry ${pdb} does not exist.`);
+        if (!r.ok) throw new Error(`The RCSB PDB answered ${r.status}. Try again.`);
+        return r.text();
+      }),
+      gql(pdb).catch(() => null)
+    ]);
+    if (my !== job) return;
+    show(pdb, cif, ent);
+    status('');
+  } catch (e) {
+    if (my !== job) return;
+    status(e instanceof TypeError ? 'No connection to the RCSB PDB. Check the network and try again.' : e.message, true);
+  } finally {
+    if (my === job) busy(false);
+  }
+}
+
+function show(pdb, cif, ent) {
+  id = pdb; entry = ent; picked = null;
+  if (!viewer) {
+    viewer = $3Dmol.createViewer($('protViewer'), { backgroundColor: 'white', antialias: true });
+    // On touch, hover would stick: use a tap (click) to show a residue there.
+    viewer.setHoverDuration?.(80);
+  }
+  viewer.clear();
+  const model = viewer.addModel(cif, 'cif');
+  const atoms = model.selectedAtoms({});
+  chains = P.chainsFromAtoms(atoms);
+  protChains = chains.filter(c => c.kind === 'protein');
+  qinfo = P.quaternaryInfo(ent);
+  const ligNames = new Map((ent?.nonpolymer_entities || []).map(n => [n.nonpolymer_comp?.chem_comp?.id, n.nonpolymer_comp?.chem_comp?.name]));
+  ligands = [...new Set(atoms.filter(a => a.hetflag && !P.ONE[a.resn] && !WATER.includes(a.resn)).map(a => a.resn))]
+    .map(code => ({ code, name: ligNames.get(code) || code }));
+  chainSel = (protChains[0] || chains[0])?.chain ?? null;
+  viewer.setHoverable({}, true, (atom, v) => {
+    if (!atom || atom.__label) return;
+    atom.__label = v.addLabel(`${atom.resn} ${atom.resi} · chain ${atom.chain}`, labelStyle(atom));
+  }, (atom, v) => { if (atom?.__label) { v.removeLabel(atom.__label); delete atom.__label; } });
+  viewer.setClickable({}, true, atom => pickResidue(atom.chain, atom.resi, false));
+  apply(true);
+  renderInfo();
+}
+
+const labelStyle = atom => ({ position: { x: atom.x, y: atom.y, z: atom.z }, backgroundColor: '#ffffff', backgroundOpacity: 0.92,
+  fontColor: '#0c2136', fontSize: 13, font: 'Lexend, sans-serif', borderThickness: 1, borderColor: '#cfe2f3', inFront: true });
+
+// ---------- drawing ----------
+
+function residueKey(c, resi) { return c + '|' + resi; }
+// Fraction 0…1 along each chain, for the blue-to-red tertiary colour.
+function spectrumMap() {
+  const m = new Map();
+  for (const c of chains) c.residues.forEach((r, i) => m.set(residueKey(c.chain, r.resi), c.residues.length > 1 ? i / (c.residues.length - 1) : 0));
+  return m;
+}
+// 3Dmol reads hex colours, not hsl(): blue (N-terminus) → red (C-terminus).
+function spectrumColor(f) {
+  const h = 240 * (1 - Math.min(1, Math.max(0, f))), s = 0.78, l = 0.52;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const c = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
+  return '#' + c(0) + c(8) + c(4);
+}
+const chainColor = c => CHAIN_COLS[Math.max(0, chains.findIndex(x => x.chain === c)) % CHAIN_COLS.length];
+
+function apply(refit) {
+  if (!viewer) return;
+  const prim = level === 'primary';
+  $('protView').classList.toggle('primary', prim);
+  $('protLevelNote').innerHTML = LEVEL_NOTE[level];
+  viewer.removeAllLabels();
+  viewer.setStyle({}, {});
+  const lig = { hetflag: true, not: { resn: [...WATER, ...Object.keys(P.ONE)] } };
+  if (level === 'secondary') {
+    viewer.setStyle({}, { cartoon: { colorfunc: a => SS_COL[a.ss === 'h' || a.ss === 's' ? a.ss : 'c'], arrows: true, thickness: 0.4 } });
+    viewer.setStyle(lig, { stick: { radius: 0.16, colorscheme: 'grayCarbon' } });
+  } else if (level === 'tertiary') {
+    const sp = spectrumMap();
+    viewer.setStyle({ chain: chainSel }, { cartoon: { colorfunc: a => spectrumColor(sp.get(residueKey(a.chain, a.resi)) ?? 0), arrows: true } });
+    viewer.setStyle({ and: [lig, { chain: chainSel }] }, { stick: { radius: 0.18, colorscheme: 'grayCarbon' } });
+  } else if (level === 'quaternary') {
+    viewer.setStyle({}, { cartoon: { colorfunc: a => chainColor(a.chain) } });
+    viewer.setStyle(lig, { stick: { radius: 0.16, colorscheme: 'grayCarbon' } });
+  } else {
+    viewer.setStyle({}, { line: { hidden: true } });
+  }
+  if (picked) markPicked();
+  if (refit || level === 'tertiary') viewer.zoomTo(level === 'tertiary' ? { chain: chainSel } : {});
+  viewer.render();
+  if (!prim) requestAnimationFrame(() => viewer.resize());
+  renderSeq();
+  renderLevelInfo();
+}
+
+function markPicked() {
+  const { chain, resi } = picked;
+  viewer.addStyle({ chain, resi }, { stick: { radius: 0.2, colorscheme: 'Jmol' } });
+  const a = viewer.selectedAtoms({ chain, resi, atom: 'CA' })[0] || viewer.selectedAtoms({ chain, resi })[0];
+  if (a) viewer.addLabel(`${a.resn} ${a.resi} · chain ${a.chain}`, labelStyle(a));
+}
+
+function pickResidue(chain, resi, zoom) {
+  if (level === 'primary') { setLevel(chain === chainSel || !protChains.length ? 'tertiary' : 'quaternary'); }
+  if (level === 'tertiary' && chain !== chainSel) { chainSel = chain; renderInfo(); }
+  picked = { chain, resi };
+  apply(false);
+  if (zoom) viewer.zoomTo({ chain, resi }, 500);
+  const el = $('protSeq').querySelector(`[data-k="${CSS.escape(residueKey(chain, resi))}"]`);
+  el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+// ---------- sequence ----------
+
+// Residues per line: blocks of 10 that fit the box width (10 to 60).
+function perLine() {
+  const box = $('protSeq');
+  const cell = box.querySelector('.r')?.getBoundingClientRect().width || (innerWidth <= 600 ? 14 : level === 'primary' ? 17 : 15);
+  return Math.max(10, Math.min(60, Math.floor((box.clientWidth - 80) / (10 * cell + 6)) * 10));
+}
+new ResizeObserver(() => { const b = $('protSeq'); if (chains.length && b.dataset.per && +b.dataset.per !== perLine()) renderSeq(); }).observe($('protSeq'));
+
+function renderSeq() {
+  const box = $('protSeq');
+  if (!chains.length) { box.innerHTML = ''; return; }
+  const sp = level === 'tertiary' ? spectrumMap() : null;
+  const show = level === 'tertiary' ? chains.filter(c => c.chain === chainSel) : chains;
+  const per = perLine();
+  box.dataset.per = per;
+  const colour = (c, r) => level === 'secondary' ? SS_COL[r.ss]
+    : level === 'tertiary' ? spectrumColor(sp.get(residueKey(c.chain, r.resi)) ?? 0)
+    : level === 'quaternary' ? chainColor(c.chain) : CLASS_COL[P.aaClass(r)];
+  const dark = level === 'tertiary' || level === 'quaternary';
+  box.innerHTML = show.map(c => {
+    const ent = qinfo?.chainEntity.get(c.chain);
+    const head = `<h4><span class="sw" style="--c:${chainColor(c.chain)}"></span>Chain ${esc(c.chain)}${ent ? ` · ${esc(sentence(ent.name))}` : ''} <small>${c.residues.length} ${c.kind === 'nucleic' ? 'nucleotides' : 'residues'}</small></h4>`;
+    const lines = P.seqLines(c.residues, per).map(l => `<div class="ln"><span class="no">${l.start}</span><span class="aa">${
+      l.items.map((r, i) => `${i && i % 10 === 0 ? '<i></i>' : ''}<span class="r${dark ? ' dk' : ''}${picked && picked.chain === c.chain && picked.resi === r.resi ? ' pk' : ''}" data-k="${esc(residueKey(c.chain, r.resi))}" style="--c:${colour(c, r)}" title="${esc(r.resn)} ${r.resi}${r.icode}${P.AA_NAME[r.one] && c.kind === 'protein' ? ' · ' + P.AA_NAME[r.one] : ''}">${r.one}</span>`).join('')
+    }</span></div>`).join('');
+    return `<section class="ch">${head}<div class="lines">${lines}</div></section>`;
+  }).join('');
+}
+
+$('protSeq').addEventListener('click', e => {
+  const r = e.target.closest('.r');
+  if (!r) return;
+  const [chain, resi] = r.dataset.k.split('|');
+  pickResidue(chain, +resi, true);
+});
+
+// ---------- info panel ----------
+
+// PDB titles and names are often in capitals. Make them sentence case, but keep
+// short codes (DNA, GFP, IX, FE, B-DNA) in capitals.
+const COMMON = new Set('A AN THE OF AND OR AT IN ON TO FOR WITH FROM BY ITS AS INTO FORM TYPE FREE WILD BOUND ION IONS HEN EGG ACID CHAIN'.split(' '));
+const sentence = t => {
+  if (!t || t !== t.toUpperCase()) return t || '';
+  const s = t.replace(/[A-Z][A-Z0-9]*/g, w => w.length <= 4 && !COMMON.has(w) ? w : w.toLowerCase());
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+function renderInfo() {
+  const box = $('protInfo');
+  const inf = entry?.rcsb_entry_info || {};
+  const organisms = [...new Set((entry?.polymer_entities || []).map(p => p.rcsb_entity_source_organism?.[0]?.scientific_name).filter(Boolean))];
+  const nRes = chains.reduce((s, c) => s + c.residues.length, 0);
+  const rows = [
+    ['Method', entry?.exptl?.map(x => sentence(x.method)).join(', ')],
+    ['Resolution', inf.resolution_combined?.length ? `${inf.resolution_combined[0]} Å` : null],
+    ['Organism', organisms.join(', ')],
+    ['Chains', `${chains.length} (${protChains.length} protein${chains.length - protChains.length ? `, ${chains.length - protChains.length} DNA/RNA` : ''})`],
+    ['Residues in model', String(nRes)],
+    ['Molecular weight', inf.molecular_weight ? `${inf.molecular_weight} kDa` : null],
+    ['Ligands', ligands.length ? ligands.slice(0, 8).map(l => `${esc(l.code)} <small>${esc(sentence(l.name))}</small>`).join('<br>') + (ligands.length > 8 ? `<br><small>+ ${ligands.length - 8} more</small>` : '') : 'None', true],
+    ['Released', entry?.rcsb_accession_info?.initial_release_date?.slice(0, 10)]
+  ].filter(r => r[1]);
+  box.innerHTML = `
+    <p class="pdbid">PDB ${esc(id)}</p>
+    <h3>${esc(sentence(entry?.struct?.title) || id)}</h3>
+    <dl>${rows.map(([k, v, html]) => `<dt>${k}</dt><dd>${html ? v : esc(v)}</dd>`).join('')}</dl>
+    <div id="protLevelInfo" class="lvl"></div>
+    <p class="srclink"><a href="https://www.rcsb.org/structure/${esc(id)}" target="_blank" rel="noopener">Open ${esc(id)} on rcsb.org</a></p>`;
+  renderLevelInfo();
+}
+
+function bar(parts) {
+  const total = parts.reduce((s, p) => s + p.n, 0) || 1;
+  return `<div class="pbar" role="img" aria-label="${esc(parts.map(p => `${p.label} ${Math.round(p.n / total * 100)} %`).join(', '))}">${
+    parts.filter(p => p.n).map(p => `<span style="--c:${p.c};flex:${p.n}"></span>`).join('')}</div>
+    <ul class="pkey">${parts.map(p => `<li><span class="sw" style="--c:${p.c}"></span>${esc(p.label)} <b>${Math.round(p.n / total * 100)} %</b></li>`).join('')}</ul>`;
+}
+
+function renderLevelInfo() {
+  const box = $('protLevelInfo');
+  if (!box || !chains.length) return;
+  const all = protChains.flatMap(c => c.residues);
+  if (level === 'primary') {
+    const comp = P.composition(all);
+    box.innerHTML = `<h4>Amino acids</h4>${all.length ? bar([
+      { label: 'Nonpolar', n: comp.byClass.np, c: CLASS_COL.np }, { label: 'Polar', n: comp.byClass.polar, c: CLASS_COL.polar },
+      { label: 'Acidic (−)', n: comp.byClass.acid, c: CLASS_COL.acid }, { label: 'Basic (+)', n: comp.byClass.base, c: CLASS_COL.base }]) +
+      `<p>Most common: ${comp.top.map(([o, n]) => `${esc(P.AA_NAME[o] || o)} (${n})`).join(', ')}.</p>
+       <p>Charged side chains: ${comp.byClass.base} basic (K, R, H) and ${comp.byClass.acid} acidic (D, E).</p>` : '<p>No protein chains in this entry.</p>'}
+      <p class="hint">Only residues in the 3D model are shown. Select a residue to see it in 3D.</p>`;
+  } else if (level === 'secondary') {
+    const s = P.ssSummary(all);
+    const per = protChains.map(c => P.ssSummary(c.residues));
+    box.innerHTML = `<h4>Secondary structure</h4>${bar([
+      { label: SS_NAME.h, n: s.helixPct, c: SS_COL.h }, { label: SS_NAME.s, n: s.strandPct, c: SS_COL.s }, { label: SS_NAME.c, n: s.coilPct, c: SS_COL.c }])}
+      <p>${per.reduce((n, x) => n + x.helices, 0)} helices and ${per.reduce((n, x) => n + x.strands, 0)} β-strands in ${protChains.length} protein chain${protChains.length === 1 ? '' : 's'}.</p>
+      <p class="hint">From the helix and sheet records in the file. Hover or tap a residue to name it.</p>`;
+  } else if (level === 'tertiary') {
+    const c = chains.find(x => x.chain === chainSel);
+    const ent = qinfo?.chainEntity.get(chainSel);
+    const ligHere = viewer ? [...new Set(viewer.selectedAtoms({ chain: chainSel, hetflag: true }).map(a => a.resn).filter(r => !P.ONE[r] && !WATER.includes(r)))] : [];
+    box.innerHTML = `<h4>One chain</h4>
+      ${chains.length > 1 ? `<label class="chainpick">Chain <select id="protChain" aria-label="Chain to show">${chains.map(x => `<option value="${esc(x.chain)}"${x.chain === chainSel ? ' selected' : ''}>${esc(x.chain)}${qinfo?.chainEntity.get(x.chain) ? ' · ' + esc(sentence(qinfo.chainEntity.get(x.chain).name)) : ''}</option>`).join('')}</select></label>` : ''}
+      <p>${esc(sentence(ent?.name) || 'Chain ' + chainSel)}: ${c?.residues.length || 0} ${c?.kind === 'nucleic' ? 'nucleotides' : 'residues'}${ligHere.length ? `, with ${ligHere.map(esc).join(', ')} bound` : ''}.</p>
+      <div class="grad" aria-hidden="true"></div><p class="gradkey"><span>N-terminus</span><span>C-terminus</span></p>`;
+    $('protChain')?.addEventListener('change', e => { chainSel = e.target.value; picked = null; apply(true); });
+  } else {
+    const parts = chains.map(c => `<li><span class="sw" style="--c:${chainColor(c.chain)}"></span>Chain ${esc(c.chain)} <small>${esc(sentence(qinfo?.chainEntity.get(c.chain)?.name) || (c.kind === 'nucleic' ? 'DNA/RNA' : 'Protein'))}</small></li>`).join('');
+    box.innerHTML = `<h4>Complex</h4>
+      ${qinfo?.state ? `<p>Biological assembly: <b>${esc(qinfo.state)}</b>.</p>` : ''}
+      ${chains.length < 2 ? '<p>This model has one chain, so it has no quaternary structure in this file.</p>' : ''}
+      <ul class="pkey chains">${parts}</ul>
+      <p class="hint">The model shows the chains as deposited (the asymmetric unit). The biological assembly can have more or fewer copies.</p>`;
+  }
+}
+
+// ---------- alternatives, examples, controls ----------
+
+function renderAlts(hits, cur) {
+  $('protAlts').innerHTML = hits.length > 1 ? `<h4>Other matches</h4>${hits.map(h =>
+    `<button type="button" data-id="${esc(h.id)}"${h.id === cur ? ' aria-current="true"' : ''}><b>${esc(h.id)}</b> ${esc(sentence(h.title))}</button>`).join('')}` : '';
+}
+$('protAlts').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]');
+  if (!b) return;
+  $('protAlts').querySelectorAll('button').forEach(x => x.toggleAttribute('aria-current', x === b));
+  load(b.dataset.id);
+});
+
+$('protExamples').innerHTML = '<span>Examples:</span>' + P.FEATURED.map(f => `<button type="button" data-q="${f.id}">${esc(f.name)} <small>${f.id}</small></button>`).join('');
+$('protExamples').addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) load(b.dataset.q); });
+
+$('protForm').addEventListener('submit', e => { e.preventDefault(); load($('protQ').value); });
+
+function setLevel(v) {
+  level = v;
+  document.querySelectorAll('[data-level]').forEach(b => b.classList.toggle('on', b.dataset.level === v));
+  if (v === 'primary') picked = null;
+  apply(v === 'quaternary' || v === 'secondary');
+}
+document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
+
+$('protReset').addEventListener('click', () => { if (viewer) { picked = null; apply(true); } });
+
+window.protApp = {
+  shown() {
+    if (!started) { started = true; load('4HHB'); }
+    else if (viewer && level !== 'primary') requestAnimationFrame(() => { viewer.resize(); viewer.render(); });
+  },
+  load,
+  _state: () => ({ id, level, chainSel, chains: chains.map(c => [c.chain, c.kind, c.residues.length]), ss: P.ssSummary(protChains.flatMap(c => c.residues)) })
+};
+}

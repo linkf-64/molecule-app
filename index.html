@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="swap.css?v=4">
 <link rel="stylesheet" href="filedrop.css?v=1">
 <link rel="stylesheet" href="element-context.css?v=1">
+<link rel="stylesheet" href="protein.css?v=1">
 </head>
 <body>
 <header class="bar">
@@ -34,6 +35,7 @@
   <nav class="views" aria-label="Views" data-radio>
     <button data-view="molecule" class="on">Molecule</button>
     <button data-view="table">Periodic table</button>
+    <button data-view="protein">Proteins</button>
   </nav>
   <form id="searchForm" autocomplete="off">
     <span class="field"><input id="q" type="search" placeholder="Name, IUPAC name, formula, SMILES or CAS, for example citric acid" aria-label="Chemical to show" list="suggestList"></span>
@@ -144,6 +146,41 @@
   </aside>
 </main>
 
+<section id="proteinView" class="protview" hidden>
+  <div class="pthead">
+    <h2>Proteins</h2>
+    <form id="protForm" class="protform" autocomplete="off">
+      <span class="field"><input id="protQ" type="search" placeholder="PDB ID or protein name, for example 4HHB or insulin" aria-label="Protein to show"></span>
+      <button type="submit" id="protGo">Show</button>
+    </form>
+  </div>
+  <div id="protExamples" class="protex"></div>
+  <div class="protbar">
+    <div class="seg protlevels" role="group" aria-label="Structure level" data-radio>
+      <button data-level="primary">Primary</button>
+      <button data-level="secondary" class="on">Secondary</button>
+      <button data-level="tertiary">Tertiary</button>
+      <button data-level="quaternary">Quaternary</button>
+    </div>
+    <p id="protLevelNote" class="protnote"></p>
+  </div>
+  <div id="protView" class="protbody">
+    <div class="protmain">
+      <div class="protstage">
+        <div id="protViewer" aria-label="3D protein view"></div>
+        <div id="protStatus" class="status" role="status">Type a PDB ID or a protein name.</div>
+        <div class="seg zoom" role="group" aria-label="Protein view">
+          <button type="button" id="protReset" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
+        </div>
+      </div>
+      <div id="protSeq" class="protseq" aria-label="Sequence"></div>
+    </div>
+    <aside id="protInfo" class="ptcard protinfo"><p class="tip">Loading…</p></aside>
+  </div>
+  <div id="protAlts" class="alts protalts"></div>
+  <p class="src">Data: RCSB Protein Data Bank (rcsb.org): structure files, entry facts and search. Secondary structure: the helix and sheet records in the file. 3D view: 3Dmol.js.</p>
+</section>
+
 <section id="tableView" class="ptview" hidden>
   <div class="pthead">
     <h2>Periodic table</h2>
@@ -168,7 +205,7 @@
 <script src="struct2d.js?v=7"></script>
 <script src="app.js?v=45"></script>
 <script src="atom-view.js?v=2"></script>
-<script src="ptable.js?v=21"></script>
+<script src="ptable.js?v=22"></script>
 <script src="element-context.js?v=1"></script>
 <script type="importmap">
 { "imports": {
@@ -185,6 +222,8 @@
 <script src="history.js?v=1"></script>
 <script src="ui.js?v=25"></script>
 <script src="filedrop.js?v=2"></script>
+<script src="protein-core.js?v=1"></script>
+<script src="protein.js?v=1"></script>
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
