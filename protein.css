@@ -120,3 +120,42 @@
   #pairResults th,#pairResults td {padding:8px 2px}
   .paired .protstage .zoom {display:none}
 }
+
+/* ---- Top search only on the Molecule page (ptable.js sets html[data-page]) ---- */
+html:not([data-page=molecule]) #searchForm,
+html:not([data-page=molecule]) #openFileBtn{display:none}
+
+/* ---- Motion (ui.js section 6; slideSwap kinds "view" and "level") ---- */
+html[data-vt-kind=view] #proteinView{view-transition-name:page-protein}
+html[data-vt-kind=level] .protmain{view-transition-name:stage-view}
+::view-transition-group(page-protein){animation:none}
+::view-transition-old(page-protein){animation:var(--dur-slow-spatial) var(--ease-spatial) both vt-out,var(--dur-default-effects) var(--ease-effects) both vt-fade-out}
+::view-transition-new(page-protein){animation:var(--dur-slow-spatial) var(--ease-spatial) both vt-in,var(--dur-default-effects) 60ms var(--ease-effects) both vt-fade-in}
+
+@keyframes prot-rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes prot-pop{from{opacity:0;transform:translateY(8px) scale(.94)}}
+.protview.enter .pthead>*{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) backwards}
+.protview.enter .pthead>:nth-child(2){animation-delay:60ms}
+.protview.enter .pthead>:nth-child(3){animation-delay:120ms}
+.protview.enter .protex button{animation:prot-pop var(--dur-default-spatial) var(--ease-fast-spatial) backwards;animation-delay:calc(140ms + var(--i,0) * 35ms)}
+.protview.enter .protbar{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) 220ms backwards}
+.protview.enter .protstage{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) 280ms backwards}
+.protview.enter .protinfo,.protview.enter .protseq{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) 360ms backwards}
+
+/* Hover and press feedback on the Proteins controls */
+.protex button,#protGo,#proteinCompare{transition:transform var(--dur-fast-spatial) var(--ease-fast-spatial),border-color .15s,background-color .15s,box-shadow .2s}
+.protex button:hover{transform:translateY(-1px);box-shadow:var(--lift)}
+.protex button:active,#protGo:active,#proteinCompare:active{transform:scale(.96)}
+.protseq .r{transition:transform var(--dur-fast-spatial) var(--ease-fast-spatial)}
+.protseq .r:hover{transform:scale(1.18);z-index:2;position:relative}
+.protseq .r.pk{animation:prot-pop var(--dur-default-spatial) var(--ease-fast-spatial)}
+
+/* Benzene loader on the protein stage (ui.js section 6) */
+.protstage.loading .stage-loader{opacity:1}
+.protstage.loading .status{opacity:0}
+#protViewer{transition:opacity var(--dur-slow-effects) var(--ease-effects)}
+
+@media (prefers-reduced-motion:reduce){
+  .protview.enter *,.protseq .r.pk{animation:none!important}
+  .protex button:hover,.protseq .r:hover{transform:none}
+}

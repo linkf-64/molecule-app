@@ -237,7 +237,8 @@ function apply(refit) {
     viewer.setStyle({}, { line: { hidden: true } });
   }
   if (picked) markPicked();
-  if (refit || level === 'tertiary') viewer.zoomTo(level === 'tertiary' ? { chain: chainSel } : {});
+  // 3Dmol fits tight to the box; zoom out 10 % so the model does not touch the stage edges.
+  if (refit || level === 'tertiary') { viewer.zoomTo(level === 'tertiary' ? { chain: chainSel } : {}); viewer.zoom(0.9); }
   viewer.render();
   if (!prim) requestAnimationFrame(() => viewer.resize());
   renderSeq();
@@ -406,13 +407,20 @@ $('protExamples').addEventListener('click', e => { const b = e.target.closest('b
 
 $('protForm').addEventListener('submit', e => { e.preventDefault(); load($('protQ').value); });
 
-function setLevel(v) {
-  level = v;
-  document.querySelectorAll('[data-level]').forEach(b => b.classList.toggle('on', b.dataset.level === v));
-  if (v === 'primary') picked = null;
-  updateStructure(v === 'quaternary' || v === 'secondary');
+// animate: only for a click on a level button. Other callers read `level` at once,
+// and a view transition runs the swap a frame later.
+function setLevel(v, animate = false) {
+  const from = level;
+  const swap = () => {
+    level = v;
+    document.querySelectorAll('[data-level]').forEach(b => b.classList.toggle('on', b.dataset.level === v));
+    if (v === 'primary') picked = null;
+    updateStructure(v === 'quaternary' || v === 'secondary');
+  };
+  // Slide the stage like the 3D/Skeletal switch (ui.js slideSwap); no slide before a protein loads.
+  if (animate && window.slideSwap && viewer && from !== v) window.slideSwap('level', from, v, swap); else swap();
 }
-document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
+document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level, true)));
 
 $('protReset').addEventListener('click', () => { if (viewer) { picked = null; apply(true); } });
 

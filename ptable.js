@@ -149,6 +149,8 @@ function setView(v) {
   document.querySelector('.layout').hidden = v !== 'molecule';
   $('tableView').hidden = v !== 'table';
   $('proteinView').hidden = v !== 'protein';
+  // The top search and "Open file" are for molecules only (protein.css hides them on other pages).
+  document.documentElement.dataset.page = v;
   if (v === 'table') { renderGrid(); renderCard(); }
   else if (v === 'protein') window.protApp?.shown();
   else window.molApp?.resize();
