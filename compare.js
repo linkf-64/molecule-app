@@ -249,7 +249,7 @@ async function loadRight(q) {
 
 // ---------- open, close, loop ----------
 
-let raf = 0, closeTimer = 0, lastFocus = null;
+let raf = 0, closeTimer = 0, lastFocus = null, away = false;
 function loop() {
   raf = requestAnimationFrame(loop);
   for (const p of [panes.left, panes.right]) {
@@ -302,7 +302,7 @@ function dispose() {
     p.renderer.domElement.remove();
     setCaption(p, {}); setMsg(p, '');
   }
-  panes = null; leader = null;
+  panes = null; leader = null; away = false;
   reqId++;
 }
 
@@ -324,7 +324,7 @@ openBtn?.setAttribute('aria-controls', 'compare');
 openBtn?.setAttribute('aria-expanded', 'false');
 openBtn?.addEventListener('click', () => (panes && !closeTimer ? close() : open()));
 closeBtn.addEventListener('click', close);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && panes && !closeTimer) { e.preventDefault(); e.stopPropagation(); close(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && panes && !closeTimer && !away) { e.preventDefault(); e.stopPropagation(); close(); } });
 form.addEventListener('submit', e => { e.preventDefault(); if (panes) loadRight(input.value); });
 linkBtn.addEventListener('click', () => {
   linked = !linked;
@@ -334,10 +334,29 @@ linkBtn.addEventListener('click', () => {
 addEventListener('molecule-loaded', () => { if (panes && !closeTimer) loadLeft(); });
 addEventListener('resize', () => { if (panes) placePanel(); });
 
+// Other tabs (Periodic table, Proteins): the comparison steps aside with the
+// Molecule page and keeps both molecules. ptable.js fires chemicule-view inside
+// the view transition, so cryo.css slides the panel out and back with the page.
+addEventListener('chemicule-view', e => {
+  const here = e.detail === 'molecule';
+  if (!panes || closeTimer || here === !away) return;
+  away = !here;
+  panel.hidden = away;
+  document.documentElement.classList.toggle('cmp-on', !away);
+  if (away) { cancelAnimationFrame(raf); raf = 0; return; }
+  placePanel();
+  for (const p of [panes.left, panes.right]) { resize(p); p.dirty = true; }
+  raf = requestAnimationFrame(loop);
+  // No view transition (older browsers): fade the panel back in.
+  if (!document.startViewTransition && !reduceMotion.matches)
+    panel.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,0,0,1)' });
+});
+
 // For tests and other modules.
 window.Compare = {
   open, close, load: q => { input.value = q; return panes ? loadRight(q) : open(); },
-  isOpen: () => !!panes && !closeTimer,
+  isOpen: () => !!panes && !closeTimer && !away,
+  isAway: () => away,
   linked: () => linked,
   views: () => panes && Object.fromEntries(['left', 'right'].map(s => [s, {
     position: panes[s].camera.position.toArray(), quaternion: panes[s].camera.quaternion.toArray(), fit: panes[s].fit,

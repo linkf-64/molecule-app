@@ -422,7 +422,19 @@ function setLevel(v, animate = false) {
 }
 document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level, true)));
 
-$('protReset').addEventListener('click', () => { if (viewer) { picked = null; apply(true); } });
+$('protReset').addEventListener('click', () => {
+  if (!viewer) return;
+  picked = null;
+  // Side by side: glide back to the whole model. Alone: redraw the level, then fit.
+  if ($('protView').classList.contains('paired')) fitPane(viewer, 450); else apply(true);
+});
+// Fit a viewer to its whole model with a 10 % margin; ms > 0 glides there.
+function fitPane(pane, ms = 0) {
+  if (!pane) return;
+  pane.zoomTo({}, ms);
+  if (ms) setTimeout(() => { pane.zoom(0.9, 200); }, ms); else { pane.zoom(0.9); pane.render(); }
+}
+$('secondReset').addEventListener('click', () => fitPane(secondViewer, 450));
 
 // Compare the deposited coordinates on both sides. Count runs per chain
 // so adjacent chain boundaries can never merge two secondary structures.
@@ -488,8 +500,7 @@ function updatePair() {
     if (!pairOpen() || !secondSummary) return;
     for (const pane of [viewer, secondViewer]) {
       pane.resize();
-      pane.zoomTo();
-      pane.render();
+      fitPane(pane);
     }
   });
 }
@@ -560,8 +571,7 @@ pairToggle.onclick = () => {
     $('protView').classList.remove('paired');
     setLevel(returnLevel);
     viewer.resize();
-    viewer.zoomTo();
-    viewer.render();
+    fitPane(viewer);
   }
 };
 

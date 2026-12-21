@@ -118,7 +118,8 @@
   #pairResults {padding:10px}
   #pairResults table {font-size:12px}
   #pairResults th,#pairResults td {padding:8px 2px}
-  .paired .protstage .zoom {display:none}
+  .paired .protstage .zoom {top:8px;right:8px}
+  .paired .protstage .zoom .fit {width:38px;min-height:34px;font-size:12px}
 }
 
 /* ---- Top search only on the Molecule page (ptable.js sets html[data-page]) ---- */
