@@ -4,13 +4,13 @@ const fs = require('node:fs');
 const {join} = require('node:path');
 const {tmpdir} = require('node:os');
 const {pathToFileURL} = require('node:url');
-module.exports = async function session(path) {
+module.exports = async function session(path, openBrowser) {
   const {createChatGPT} = await import(pathToFileURL(path));
   const storageDir = fs.mkdtempSync(join(tmpdir(), 'molecule-chat-'));
   process.on('exit', () => fs.rmSync(storageDir, {recursive:true, force:true}));
   const key = crypto.randomBytes(32);
   return createChatGPT({
-    appName:'Molecule Viewer', appId:'molecule-viewer', redirectPort:0, storageDir,
+    appName:'Molecule Viewer', appId:'molecule-viewer', redirectPort:0, storageDir, openBrowser,
     credentialEncryption:{
       id:'session-v1', isAvailable:()=>true,
       encrypt(text) {

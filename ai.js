@@ -137,7 +137,12 @@ async function askAI(question, signal) {
 // (Node 20+). Open http://127.0.0.1:8771/ . The key never enters the page.
 // Keep the static viewer usable without Node, credentials or an AI connection.
 async function startViewer() {
-  const chat = process.env.CHATGPT_KIT ? await require('./chat-session.cjs')(process.env.CHATGPT_KIT) : null;
+  let signIn = null;
+  const chat = process.env.CHATGPT_KIT
+    ? await require('./chat-session.cjs')(process.env.CHATGPT_KIT, url => {
+        if (signIn) signIn.url = url;
+      })
+    : null;
   let token, busy = false;
   const http = require('node:http');
   const fs = require('node:fs/promises');
@@ -168,7 +173,7 @@ async function startViewer() {
         return end(200, data);
       } catch { return end(404); }
     }
-    if (req.method !== 'POST' || !['/api/optimize','/api/ask','/api/login','/api/reconnect','/api/logout','/api/session'].includes(path)) return end(404);
+    if (req.method !== 'POST' || !['/api/optimize','/api/ask','/api/login','/api/reconnect','/api/login-url','/api/logout','/api/session'].includes(path)) return end(404);
     res.setHeader('Cache-Control', 'no-store');
     if (req.headers.origin !== 'http://' + address ||
         req.headers['content-type']?.split(';')[0] !== 'application/json') return end(403);
@@ -176,9 +181,18 @@ async function startViewer() {
     const key = process.env.OPENAI_API_KEY;
     if (chat) {
       const authorized = token && req.headers.cookie?.split(/; */).includes('mvChat=' + token);
+      const attempt = req.headers['x-sign-in-attempt'];
+      if (path === '/api/login-url') {
+        if (!signIn || attempt !== signIn.attempt) return end(404);
+        if (!signIn.url) return end(204);
+        res.setHeader('Content-Type', 'application/json');
+        return end(200, JSON.stringify({ url: signIn.url }));
+      }
       if (path === '/api/login' || path === '/api/reconnect') {
+        if (typeof attempt !== 'string' || !/^[0-9a-f-]{36}$/.test(attempt)) return end(400);
         if (busy || (token && path !== '/api/reconnect')) return end(409);
         busy = true;
+        signIn = { attempt, url: null };
         const abort = () => chat.cancelSignIn();
         res.on('close', abort);
         try {
@@ -195,7 +209,7 @@ async function startViewer() {
           res.setHeader('Set-Cookie','mvChat=' + token + '; HttpOnly; SameSite=Strict; Path=/api/');
           return end(204);
         } catch { return end(502); }
-        finally { res.off('close', abort); busy = false; }
+        finally { res.off('close', abort); signIn = null; busy = false; }
       }
       if (!authorized) return end(401);
       if (path === '/api/logout') {
@@ -301,6 +315,7 @@ function installAskPanel() {
       </div>
       <p id="aiHint"></p>
       <button id="aiLogin" type="button" hidden>Sign in with ChatGPT</button>
+      <a id="aiSignInLink" target="_blank" rel="noopener noreferrer" hidden>Open ChatGPT sign-in</a>
       <button id="aiLogout" type="button" hidden>Sign out</button>
       <form id="aiForm" autocomplete="off" class="ai-row">
         <input id="aiQuestion" aria-label="Question about this molecule" aria-describedby="aiHint"
@@ -316,15 +331,50 @@ function installAskPanel() {
   view.after(panel);
   let pending, loginRequest, connected = mode === 'ready';
   const login = byId('aiLogin'), logout = byId('aiLogout');
-  const auth = (route, signal) => fetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json'},body:'{}',signal});
+  const signInLink = byId('aiSignInLink');
+  const auth = (route, signal, attempt) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (attempt) headers['X-Sign-In-Attempt'] = attempt;
+    return fetch('/api/' + route, { method: 'POST', headers, body: '{}', signal });
+  };
+  async function showSignInLink(signal, attempt) {
+    while (!signal.aborted) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      if (signal.aborted) return;
+      const response = await auth('login-url', signal, attempt);
+      if (response.status !== 200) continue;
+      const { url } = await response.json();
+      if (signal.aborted) return;
+      const destination = new URL(url);
+      if (destination.origin !== 'https://auth.openai.com') return;
+      signInLink.href = destination.href;
+      signInLink.hidden = false;
+      answer.textContent = 'Open the sign-in link. Keep this tab open.';
+      return;
+    }
+  }
+  async function requestSignIn(route, signal) {
+    const attempt = crypto.randomUUID();
+    const poll = new AbortController();
+    const pollSignal = AbortSignal.any([signal, poll.signal]);
+    const response = auth(route, signal, attempt);
+    showSignInLink(pollSignal, attempt).catch(() => {});
+    try {
+      return await response;
+    } finally {
+      poll.abort();
+      signInLink.hidden = true;
+      signInLink.removeAttribute('href');
+    }
+  }
   login.onclick = async () => {
     const request = loginRequest = new AbortController();
     login.disabled = true;
-    answer.textContent = 'Complete sign-in in your browser.';
+    answer.textContent = 'Preparing the sign-in link…';
     try {
-      let result = await auth('login', request.signal);
+      let result = await requestSignIn('login', request.signal);
       if (result.status === 409 && window.confirm('Replace the local ChatGPT session? This signs out the other browser.')) {
-        result = await auth('reconnect', request.signal);
+        result = await requestSignIn('reconnect', request.signal);
       }
       if (!result.ok) throw Error();
       connected = true;
@@ -349,7 +399,7 @@ function installAskPanel() {
   };
   // Never leave an answer for the previous compound next to a new model.
   new MutationObserver(() => {
-    if (answer.dataset.molecule !== byId('title').textContent && !pending) answer.textContent = '';
+    if (answer.dataset.molecule !== byId('title').textContent && !pending && !loginRequest) answer.textContent = '';
   }).observe(byId('title'), { childList: true, characterData: true, subtree: true });
   function refresh() {
     panel.classList.toggle('auth', !connected);

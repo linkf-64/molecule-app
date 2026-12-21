@@ -18,10 +18,10 @@ async function fixture(overrides = {}) {
     ...overrides
   };
   const module = {exports:{}};
-  let handler;
+  let handler, openBrowser;
   const ready = new Promise(resolve => {
     const localRequire = Object.assign(name => {
-      if (name === './chat-session.cjs') return async () => chat;
+      if (name === './chat-session.cjs') return async (_, callback) => { openBrowser = callback; return chat; };
       if (name === 'node:http') return {createServer(fn) {
         handler = fn;
         return {listen:resolve};
@@ -42,7 +42,7 @@ async function fixture(overrides = {}) {
     const req = {
       method:'POST', url:'/api/' + route,
       headers:{host:'127.0.0.1:8771', origin:'http://127.0.0.1:8771',
-        'content-type':'application/json', cookie, ...headers},
+        'content-type':'application/json', cookie, 'x-sign-in-attempt':'00000000-0000-4000-8000-000000000001', ...headers},
       async *[Symbol.asyncIterator]() { yield Buffer.from(body); }
     };
     const result = new Headers();
@@ -56,7 +56,7 @@ async function fixture(overrides = {}) {
     if (result.has('set-cookie')) cookie = result.get('set-cookie').split(';')[0];
     return new Response(res.text || null, {status:res.status, headers:result});
   }
-  return {post, ask:module.exports.askAI};
+  return {post, ask:module.exports.askAI, openBrowser};
 }
 
 test('chat session requires consent and permits a retry', async () => {
@@ -113,4 +113,21 @@ test('replace a lost cookie only via explicit reconnect and new consent', async 
   assert.equal(disconnected,1);
   assert.equal((await post('session','{}',{cookie:old})).status,401);
   await assert.rejects(ask('Test'),/No ChatGPT models/);
+});
+
+test('the sign-in link belongs to the active attempt and expires when it completes', async () => {
+  let finish;
+  const waiting = new Promise(resolve => { finish = resolve; });
+  const {post, openBrowser} = await fixture({ signIn: () => waiting });
+  const login = post('login');
+  assert.equal((await post('login-url')).status, 204);
+  assert.equal((await post('login-url', '{}', { 'x-sign-in-attempt': 'unrelated' })).status, 404);
+  const url = 'https://auth.openai.com/authorize?state=example';
+  openBrowser(url);
+  const link = await post('login-url');
+  assert.equal(link.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await link.json(), { url });
+  finish({ sharing: true });
+  assert.equal((await login).status, 204);
+  assert.equal((await post('login-url')).status, 404);
 });
