@@ -2,7 +2,8 @@
 // grid-edge intersections across cells to avoid ambiguous saddle faces.
 (function(){
 'use strict';
-const radii={H:1.2,C:1.7,N:1.55,O:1.52,F:1.47,P:1.8,S:1.8,Cl:1.75,Br:1.85,I:1.98};
+// Van der Waals radii (Å, Bondi), the same table as studio.js VDW; fallback 1.8.
+const radii={H:1.2,C:1.7,N:1.55,O:1.52,F:1.47,P:1.8,S:1.8,Cl:1.75,Br:1.85,I:1.98,Na:2.27,K:2.75,Li:1.82,Mg:1.73,Si:2.1,B:1.92,Se:1.9};
 function mesh(state,mm=10,showH=true){
   if(!Number.isFinite(mm)||mm<1||mm>100) throw Error('Invalid scale.');
   const atoms=state.atoms.filter(a=>showH||a.elem!=='H');
@@ -90,7 +91,7 @@ function mesh(state,mm=10,showH=true){
     parent[root(a)]=root(b);
   }
   if(!points.length||[...edges.values()].some(n=>n!==-1)||parent.some((_,i)=>root(i)!==root(0)))
-    throw Error('The model has separate shells. Try another style or a single component.');
+    throw Error('The model has separate parts (for example ions). Select Space-filling, or load a single molecule.');
   return {points,faces};
 }
 function encode({points,faces},format){
@@ -114,7 +115,8 @@ const scale=document.createElement('select');
 scale.setAttribute('aria-label','Millimetres per angstrom');
 for(const mm of [5,10,20])scale.add(new Option(mm+' mm/Å',mm,false,mm===10));
 row.append(scale);
-for(const kind of ['STL','OBJ','PNG 2×','PNG 4×']){
+// One "Transparent PNG" button (share.js) uses Studio.printPNG(2); here only the meshes.
+for(const kind of ['STL','OBJ']){
   const btn=document.createElement('button');
   btn.type='button';btn.textContent=kind;row.append(btn);
   btn.onclick=async()=>{

@@ -1,6 +1,7 @@
 // "Studio" renderer: Three.js, physically based materials, studio lighting,
 // soft shadows and ambient occlusion, for a crisp model-kit look.
 // app.js calls window.Studio.draw(scene) with atoms, bonds and view options.
+import { createSurface } from './surface.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -215,12 +216,29 @@ function ringInward(bd, pos, aroNb) {
 
 let current = null, atomMeshes = [], fitted = '', dirty = true;
 
+let surfaceOn = false, surface = null;
+const surfaceStatus = document.createElement('span');
+surfaceStatus.setAttribute('role', 'status');
+surfaceStatus.style.cssText = 'position:absolute;top:6px;left:8px;padding:4px 9px;border-radius:8px;background:#ffffffdc;color:#145170;font:500 12px var(--sans);pointer-events:none';
+surfaceStatus.hidden = true;
+host.appendChild(surfaceStatus);
+
+function setSurface(enabled) {
+  if (surfaceOn !== !!enabled) {
+    surfaceOn = !!enabled;
+    if (current) draw(current);
+  }
+  return surfaceOn;
+}
+
 function clearGroup() {
+  surface?.dispose();
+  surface = null;
   for (const c of [...group.children]) { group.remove(c); if (c.element) c.element.remove(); }
   atomMeshes = [];
 }
 
-function draw(s) {
+function draw(s, preserveView = false) {
   current = s;
   clearGroup();
   const st = STYLE[s.style] ?? STYLE.ballstick;
@@ -235,10 +253,22 @@ function draw(s) {
   group.position.copy(center).multiplyScalar(-1);
   // Bounding-sphere radius: farthest atom surface from the centre.
   let radius = 1.5;
-  for (const a of s.atoms) radius = Math.max(radius, pos.get(a.index).distanceTo(center) + st.atom(a.elem));
-  // Atom surfaces relative to the centre, for a fit to the real on-screen size
-  // (a long chain such as semaglutide is much smaller than its bounding sphere).
-  fitPts = s.atoms.map(a => { const p = pos.get(a.index).clone().sub(center); p.r = st.atom(a.elem); return p; });
+  const shown = s.atoms.filter(visible);
+  const previousFit = fitPts;
+  fitPts = shown.map(a => {
+    const p = pos.get(a.index).clone().sub(center);
+    p.r = surfaceOn ? Math.max(vdw(a.elem), st.atom(a.elem)) : st.atom(a.elem);
+    radius = Math.max(radius, p.length() + p.r);
+    return p;
+  });
+  if (surfaceOn) {
+    surface = createSurface(THREE, shown, vdw);
+    if (surface) group.add(...surface.layers);
+    surfaceStatus.textContent = surface
+      ? 'Van der Waals surface'
+      : 'No visible atoms for the van der Waals surface';
+  }
+  surfaceStatus.hidden = !surfaceOn;
 
   for (const a of s.atoms) {
     if (!visible(a)) continue;
@@ -353,7 +383,9 @@ function draw(s) {
 
   // Floor, lights and shadow camera sized to the molecule.
   const size = box.getSize(new THREE.Vector3());
-  floor.position.set(0, -size.y / 2 - Math.min(2.5, 0.6 + radius * 0.08), 0);
+  let floorY = -size.y / 2 - Math.min(2.5, 0.6 + radius * 0.08);
+  if (surfaceOn) for (const p of fitPts) floorY = Math.min(floorY, p.y - p.r - 0.05);
+  floor.position.set(0, floorY, 0);
   floor.scale.set(size.x * 1.25 + 3, size.z * 1.25 + 3, 1);
   key.position.set(radius * 1.2, radius * 3, radius * 1.6);
   rim.position.set(-radius * 2, radius, -radius * 2.5);
@@ -368,7 +400,9 @@ function draw(s) {
   // Re-fit the camera only for a new molecule (keep the view on restyle/highlight).
   // Always keep the radius of the current style, so Reset view fits Glass and
   // space-filling spheres too (M4 QA: NaCl clipped after Glass → Reset view).
-  const grew = Math.abs(radius - lastRadius) > 1e-3;
+  const grew = Math.abs(radius - lastRadius) > 1e-3 ||
+    previousFit.length !== fitPts.length ||
+    fitPts.some((p, i) => p.r !== previousFit[i].r || !p.equals(previousFit[i]));
   lastRadius = radius;
   if (fitted !== s.key) {
     fitted = s.key;
@@ -382,7 +416,7 @@ function draw(s) {
   // Style change (for example ball and stick → Glass) before the user zoomed,
   // panned or rotated: fit the new size, keep the direction (and any Spin angle).
   // After a manual change, keep the user's view (M4 QA: Na⁺ clipped on Glass).
-  else if (grew && !userMoved) fit(radius, { keepDirection: true });
+  else if (!preserveView && grew && !userMoved) fit(radius, { keepDirection: true });
   dirty = true;
 }
 
@@ -499,6 +533,8 @@ renderer.domElement.addEventListener('pointerleave', e => { if (e.pointerType !=
 addEventListener('scroll', hideTip, { capture: true, passive: true });
 
 window.Studio = {
+  setSurface,
+  surfaceEnabled: () => surfaceOn,
   draw,
   fit: () => fit(),
   zoom(factor) {

@@ -55,3 +55,60 @@ The app must run from a web server, because it gets data from PubChem, OPSIN and
 The estimate adds the isotope mass for each changed atom and the standard atomic weight for the other atoms. It subtracts the electron mass for each positive charge. PubChem gives its own value for the record, so the last digit can differ: heavy water is 20.027 g/mol here and 20.028 g/mol in PubChem.
 
 The project plan and the discussion are in the Jetpost project note.
+
+## Ask AI with ChatGPT
+
+Use Node.js 22 or later, npm, Git and a desktop browser on Linux or macOS.
+1. Run `./start-chatgpt.sh` in the project folder.
+2. Open the local URL from the terminal.
+3. Select **Ask AI**.
+4. Select **Sign in with ChatGPT**.
+5. Review the requested permissions.
+
+The first start downloads and builds the [OpenAI devkit](https://github.com/openai/sign-in-with-chatgpt-devkit) under its separate noncommercial license.
+The local server supports one browser session. Sign out before you stop the server.
+The encryption key expires when the process stops. Your ChatGPT plan limits apply.
+Each question includes the current molecule data. ChatGPT returns text only.
+The optional API key mode still supports viewer actions. Static sites only show local setup instructions.
+
+## Analysis and export
+
+The facts panel lists possible functional groups. Select a group to highlight its atoms.
+The detector uses local bond patterns. It assumes normal valence and can misidentify ions,
+resonance structures or incomplete records. It does not perform energy minimisation.
+
+Select **Settings → Share and export**.
+
+- **Transparent PNG** saves the current view. Studio gives the cleanest edges. Classic removes the connected background colour.
+- **HTML** saves an interactive 3D view of the first structure. It needs WebGL and internet access for 3Dmol.js. It approximates the display style.
+- **STL** and **OBJ** use the full molecule and model coordinates in angstroms. Check scale, wall thickness and disconnected components before print. Join intersecting shells in your mesh editor. These files do not include labels, colours or material effects.
+
+Ask AI includes the molecule facts, stereochemistry and current measurement with your question.
+A suggested SMILES string requires confirmation before the viewer sends it to structure lookup services.
+
+## Molecule tools
+
+Use **Sketch** to draw a connected molecule. Select an element and tap the canvas to add atoms.
+Tap the selected atom to end a chain. Select **Load 3D** to send the SMILES to the usual structure lookup services.
+The editor does not assign stereochemistry.
+
+**Surface** shows the van der Waals boundary of visible atoms in Studio. It does not show electrostatic potential.
+**SMARTS** searches the original SDF record on your device. The first search downloads RDKit.js from jsDelivr.
+For example, C=O selects carbonyl atoms. Shared links omit temporary SMARTS results.
+
+### Optional local MMFF94 comparison
+
+Use Linux or macOS with Node 22+, Python 3.11 or later, venv and pip.
+The first start installs RDKit 2026.9.3 into a separate environment.
+
+1. Run `sh start-lab.sh` or `sh start-lab.sh --chatgpt` for optional ChatGPT support.
+2. Open the local URL from the terminal.
+3. Load aspirin.
+4. Select **Minimise**.
+5. Move the slider to compare the original and final shapes.
+
+The local worker requires a single connected 3D structure with explicit 3D metadata.
+It accepts up to 256 atoms including added hydrogens. The server limits input to 128 KiB.
+It uses the original structure record and ignores viewer isotope edits.
+The calculation stops after 500 iterations or convergence. A local minimum need not be the lowest possible energy.
+The slider interpolates coordinates. It does not show the actual minimisation path.
