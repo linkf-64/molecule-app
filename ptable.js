@@ -130,7 +130,17 @@ window.openElementCard = query => {
   $('ptCard').scrollIntoView({block:'start'});
   return true;
 };
-function select(sym) { selected = sym; renderGrid(); renderCard(); }
+window.elementContextForAI = () => {
+  const element = elements.find(e => e.symbol === selected);
+  return { element: element || null, isotope: $('ptIsotope')?.value || null };
+};
+function select(sym) {
+  selected = sym;
+  renderGrid();
+  renderCard();
+  window.dispatchEvent(new Event('chemicule-context'));
+}
+$('ptCard').addEventListener('change', () => window.dispatchEvent(new Event('chemicule-context')));
 
 // ---------- views ----------
 
@@ -142,6 +152,7 @@ function setView(v) {
   if (v === 'table') { renderGrid(); renderCard(); }
   else if (v === 'protein') window.protApp?.shown();
   else window.molApp?.resize();
+  window.dispatchEvent(new CustomEvent('chemicule-view', { detail: v }));
 }
 const curView = () => document.querySelector('[data-view].on')?.dataset.view || 'molecule';
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {

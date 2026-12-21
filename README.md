@@ -1,4 +1,4 @@
-# Molecule viewer
+# Chemicule
 
 A web app that makes a 3D model of a chemical from the name that you type.
 

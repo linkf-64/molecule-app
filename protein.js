@@ -10,13 +10,13 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const SS_COL = { h: '#d6336c', s: '#f08c00', c: '#a9bccf' };
-const SS_NAME = { h: 'α-helix', s: 'β-strand', c: 'Coil and turns' };
+const SS_NAME = { h: 'Helix', s: 'β-strand', c: 'Coil and turns' };
 const CLASS_COL = { np: '#f3cf55', polar: '#7fd6a1', acid: '#f07b7b', base: '#6fb0f7', na: '#c3a2f7', x: '#cdd8e3' };
 const CHAIN_COLS = ['#1466b0', '#ff7a1a', '#2f9e44', '#ae3ec9', '#e03131', '#0c8599', '#e8a400', '#5c7cfa', '#d6336c', '#74b816'];
 const WATER = ['HOH', 'WAT', 'DOD', 'H2O'];
 const LEVEL_NOTE = {
   primary: '<b>Primary structure</b>: the order of amino acids in each chain, from the N-terminus to the C-terminus. Peptide bonds join them.',
-  secondary: '<b>Secondary structure</b>: local folds that hydrogen bonds in the backbone hold in place. <span class="sw" style="--c:#d6336c"></span>α-helices, <span class="sw" style="--c:#f08c00"></span>β-strands, <span class="sw" style="--c:#a9bccf"></span>coil and turns.',
+  secondary: '<b>Secondary structure</b>: local folds that hydrogen bonds in the backbone hold in place. <span class="sw" style="--c:#d6336c"></span>Helices, <span class="sw" style="--c:#f08c00"></span>β-strands, <span class="sw" style="--c:#a9bccf"></span>coil and turns.',
   tertiary: '<b>Tertiary structure</b>: the complete 3D fold of one chain. The colour runs from blue at the N-terminus to red at the C-terminus.',
   quaternary: '<b>Quaternary structure</b>: how separate chains fit together into one complex. Each chain has its own colour.'
 };
@@ -125,6 +125,7 @@ function useStructure(cif) {
   viewer.clear();
   const model = viewer.addModel(cif, 'cif');
   const atoms = model.selectedAtoms({});
+  P.applyAnnotations(cif, atoms);
   chains = P.chainsFromAtoms(atoms);
   protChains = chains.filter(c => c.kind === 'protein');
   const ligNames = new Map((entry?.nonpolymer_entities || []).map(n => [n.nonpolymer_comp?.chem_comp?.id, n.nonpolymer_comp?.chem_comp?.name]));
@@ -163,6 +164,8 @@ function updateStructure(refit) {
   }
   renderInfo();
   apply(refit);
+  pairToggle.disabled = false;
+  updatePair();
   if (level === 'quaternary' && structures.phase === 'idle') loadAssembly();
 }
 
@@ -205,6 +208,13 @@ function spectrumColor(f) {
 }
 const chainColor = c => CHAIN_COLS[Math.max(0, chains.findIndex(x => x.chain === c)) % CHAIN_COLS.length];
 
+function secondaryStyle() {
+  return { cartoon: { colorfunc: a => SS_COL[a.ss] || SS_COL.c, arrows: true, thickness: 0.4 } };
+}
+function ligandSelection() {
+  return { hetflag: true, not: { resn: [...WATER, ...Object.keys(P.ONE)] } };
+}
+
 function apply(refit) {
   if (!viewer) return;
   const prim = level === 'primary';
@@ -212,9 +222,9 @@ function apply(refit) {
   $('protLevelNote').innerHTML = LEVEL_NOTE[level];
   viewer.removeAllLabels();
   viewer.setStyle({}, {});
-  const lig = { hetflag: true, not: { resn: [...WATER, ...Object.keys(P.ONE)] } };
+  const lig = ligandSelection();
   if (level === 'secondary') {
-    viewer.setStyle({}, { cartoon: { colorfunc: a => SS_COL[a.ss === 'h' || a.ss === 's' ? a.ss : 'c'], arrows: true, thickness: 0.4 } });
+    viewer.setStyle({}, secondaryStyle());
     viewer.setStyle(lig, { stick: { radius: 0.16, colorscheme: 'grayCarbon' } });
   } else if (level === 'tertiary') {
     const sp = spectrumMap();
@@ -232,6 +242,7 @@ function apply(refit) {
   if (!prim) requestAnimationFrame(() => viewer.resize());
   renderSeq();
   renderLevelInfo();
+  window.dispatchEvent(new Event('chemicule-context'));
 }
 
 function markPicked() {
@@ -349,7 +360,7 @@ function renderLevelInfo() {
     box.innerHTML = `<h4>Secondary structure</h4>${bar([
       { label: SS_NAME.h, n: s.helixPct, c: SS_COL.h }, { label: SS_NAME.s, n: s.strandPct, c: SS_COL.s }, { label: SS_NAME.c, n: s.coilPct, c: SS_COL.c }])}
       <p>${per.reduce((n, x) => n + x.helices, 0)} helices and ${per.reduce((n, x) => n + x.strands, 0)} β-strands in ${protChains.length} protein chain${protChains.length === 1 ? '' : 's'}.</p>
-      <p class="hint">From the helix and sheet records in the file. Hover or tap a residue to name it.</p>`;
+      <p class="hint">Percentages use observed protein residues. Chemicule uses file annotations when available and model estimates otherwise.</p>`;
   } else if (level === 'tertiary') {
     const c = chains.find(x => x.chain === chainSel);
     const ent = qinfo?.chainEntity.get(chainSel);
@@ -405,10 +416,152 @@ document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click
 
 $('protReset').addEventListener('click', () => { if (viewer) { picked = null; apply(true); } });
 
+// Compare the deposited coordinates on both sides. Count runs per chain
+// so adjacent chain boundaries can never merge two secondary structures.
+let secondViewer, secondSummary, pairJob = 0, returnLevel;
+const pairOpen = () => !$('proteinPair').hidden;
+const pairToggle = $('proteinCompare');
+
+function summary(pdb, title, modelChains) {
+  const proteins = modelChains.filter(c => c.kind === 'protein');
+  const residues = proteins.flatMap(c => c.residues);
+  const counts = proteins.map(c => P.ssSummary(c.residues));
+  const percent = code => residues.length
+    ? Math.round(100 * residues.filter(r => r.ss === code).length / residues.length)
+    : null;
+  return {
+    pdb, title, proteinChains: proteins.length, observedResidues: residues.length,
+    helices: counts.reduce((sum, s) => sum + s.helices, 0),
+    strands: counts.reduce((sum, s) => sum + s.strands, 0),
+    helixPercent: percent('h'), strandPercent: percent('s')
+  };
+}
+function contextForAI() {
+  if (!id) return { level };
+  const model = summary(id, entry?.struct?.title, chains);
+  return {
+    level, model,
+    coordinates: level === 'quaternary' && structures.displayed === structures.assembly
+      ? 'Biological assembly ' + structures.assemblyId : 'Deposited coordinates',
+    selectedChain: level === 'tertiary' ? chainSel : undefined,
+    selectedResidue: picked, ligands: ligands.map(l => l.code),
+    comparison: pairOpen() ? secondSummary : undefined
+  };
+}
+function updatePair() {
+  if (!pairOpen() || !id) return;
+  const first = summary(id, entry?.struct?.title, chains);
+  $('pairLabel').textContent = 'Compare ' + id + ' with';
+  const ready = Boolean(secondSummary);
+  $('protView').classList.toggle('paired', ready);
+  for (const node of ['secondProtein','firstCaption','pairResults']) $(node).hidden = !ready;
+  if (!ready) { viewer.resize(); viewer.render(); return; }
+  const caption = s => s.pdb + ' · ' + (P.FEATURED.find(x => x.id === s.pdb)?.name || sentence(s.title) || 'Protein');
+  $('firstCaption').textContent = caption(first);
+  $('secondCaption').textContent = caption(secondSummary);
+  const rows = [
+    ['Protein chains','proteinChains'], ['Observed residues','observedResidues'],
+    ['Helices','helices'], ['β-strands','strands'],
+    ['Helix content','helixPercent'], ['Strand content','strandPercent']
+  ];
+  const second = secondSummary;
+  const body = rows.map(([name,key]) => {
+    const a = first[key], b = second[key], pct = key.endsWith('Percent');
+    const format = value => value == null ? '—' : value + (pct ? '%' : '');
+    const diff = b - a;
+    const change = a == null || b == null ? '—' : (diff > 0 ? '+' : '') + diff + (pct ? ' pp' : '');
+    return '<tr><th scope="row">' + name + '</th><td>' + format(a) + '</td><td>' + format(b) + '</td><td>' + change + '</td></tr>';
+  }).join('');
+  $('pairResults').innerHTML = `<table><caption>Structural differences</caption>
+    <thead><tr><th>Feature</th><th>${esc(first.pdb)}</th><th>${esc(second.pdb)}</th><th>Change</th></tr></thead>
+    <tbody>${body}</tbody></table>
+    <p>Change = ${esc(second.pdb)} minus ${esc(first.pdb)}. Percentages use observed protein residues in the deposited models. pp = percentage points.</p>`;
+  requestAnimationFrame(() => {
+    if (!pairOpen() || !secondSummary) return;
+    for (const pane of [viewer, secondViewer]) {
+      pane.resize();
+      pane.zoomTo();
+      pane.render();
+    }
+  });
+}
+async function compareProtein(q) {
+  const run = ++pairJob;
+  const status = $('pairStatus');
+  status.textContent = 'Loading comparison…';
+  try {
+    const pdb = P.pdbId(q) || P.featured(q)?.id || (await search(q))[0]?.id;
+    if (run !== pairJob) return;
+    if (!pdb) throw Error('No protein found. Try a PDB ID.');
+    const [response, facts] = await Promise.all([
+      fetch('https://files.rcsb.org/download/' + pdb + '.cif', {signal: AbortSignal.timeout(20000)}),
+      gql(pdb).catch(() => null)
+    ]);
+    if (!response.ok) throw Error('Could not load ' + pdb + '. Check the PDB ID.');
+    const cif = await response.text();
+    if (run !== pairJob) return;
+    $('secondProtein').hidden = false;
+    $('protView').classList.add('paired');
+    secondViewer ??= $3Dmol.createViewer($('secondViewer'), {backgroundColor:'white', antialias:true});
+    secondViewer.clear();
+    const model = secondViewer.addModel(cif, 'cif');
+    const atoms = model.selectedAtoms({});
+    P.applyAnnotations(cif, atoms);
+    const other = summary(pdb, facts?.struct?.title, P.chainsFromAtoms(atoms));
+    if (!other.proteinChains) throw Error('Select an entry with a protein chain.');
+    secondViewer.setStyle({}, secondaryStyle());
+    secondViewer.setStyle(ligandSelection(), {stick:{radius:0.16, colorscheme:'grayCarbon'}});
+    secondSummary = other;
+    status.textContent = '';
+  } catch (error) {
+    if (run !== pairJob) return;
+    secondSummary = null;
+    status.textContent = error instanceof TypeError ? 'Could not load this structure. Try again.' : error.message;
+  }
+  updatePair();
+  window.dispatchEvent(new Event('chemicule-context'));
+}
+
+$('pairExamples').innerHTML = P.FEATURED.filter(f => f.id !== '1BNA').map(f =>
+  `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+$('pairForm').onsubmit = event => {
+  event.preventDefault();
+  const q = $('pairQ').value.trim();
+  if (q) compareProtein(q);
+};
+pairToggle.disabled = true;
+pairToggle.onclick = () => {
+  const open = !pairOpen();
+  $('proteinPair').hidden = !open;
+  pairToggle.setAttribute('aria-expanded', String(open));
+  pairToggle.textContent = open ? 'Close comparison' : 'Compare proteins';
+  $('proteinView').classList.toggle('comparing', open);
+  if (open) {
+    returnLevel = level;
+    picked = null;
+    setLevel('secondary');
+    $('pairQ').value = id === '1EMA' ? '4HHB' : '1EMA';
+    updatePair();
+    compareProtein($('pairQ').value);
+  } else {
+    pairJob++;
+    secondSummary = null;
+    secondViewer?.clear();
+    $('pairStatus').textContent = '';
+    for (const node of ['secondProtein','firstCaption','pairResults']) $(node).hidden = true;
+    $('protView').classList.remove('paired');
+    setLevel(returnLevel);
+    viewer.resize();
+    viewer.zoomTo();
+    viewer.render();
+  }
+};
+
 window.protApp = {
+  contextForAI,
   shown() {
     if (!started) { started = true; load('4HHB'); }
-    else if (viewer && level !== 'primary') requestAnimationFrame(() => { viewer.resize(); viewer.render(); });
+    else if (viewer && level !== 'primary') requestAnimationFrame(() => { viewer.resize(); viewer.render(); if (pairOpen()) updatePair(); });
   },
   load,
   _state: () => ({ id, level, chainSel, assembly: structures?.phase, chains: chains.map(c => [c.chain, c.kind, c.residues.length]), ss: P.ssSummary(protChains.flatMap(c => c.residues)) })

@@ -45,6 +45,52 @@
     return FEATURED.find(f => f.words.includes(k)) || null;
   }
 
+  // 3Dmol estimates secondary structure for CIF. Prefer the deposited
+  // HELX and sheet ranges when the file has author residue identifiers.
+  function applyAnnotations(cif, atoms) {
+    const ranges = [];
+    for (const category of ['_struct_conf.', '_struct_sheet_range.']) {
+      const start = cif.indexOf('\n' + category);
+      if (start < 0) continue;
+      const end = cif.indexOf('\n#', start + 1);
+      if (end < 0) continue;
+      const tokens = cif.slice(start, end).match(/"[^"]*"|'[^']*'|\S+/g) || [];
+      const columns = [];
+      const values = [];
+      for (const token of tokens) {
+        if (token.startsWith(category)) columns.push(token.slice(category.length));
+        else values.push(token.replace(/^(['"])(.*)\1$/, '$2'));
+      }
+      if (!columns.length || values.length % columns.length) return;
+      for (let i = 0; i < values.length; i += columns.length) {
+        const row = Object.fromEntries(columns.map((name,j) => [name, values[i+j]]));
+        const helix = category === '_struct_conf.';
+        if (helix && !row.conf_type_id?.startsWith('HELX')) continue;
+        const chain = row.beg_auth_asym_id;
+        const first = Number(row.beg_auth_seq_id), last = Number(row.end_auth_seq_id);
+        if (!chain || chain !== row.end_auth_asym_id || !Number.isInteger(first) ||
+            !Number.isInteger(last) || last < first || last - first > 100000) return;
+        // Insertion codes can share residue numbers. Retain the renderer's
+        // estimate if an endpoint cannot be identified by its number alone.
+        if ([row.pdbx_beg_PDB_ins_code, row.pdbx_end_PDB_ins_code].some(c => c && c !== '.' && c !== '?')) return;
+        ranges.push({chain, first, last, ss: helix ? 'h' : 's'});
+      }
+    }
+    if (!ranges.length) return;
+    const assignments = new Map();
+    for (const range of ranges) {
+      if (!assignments.has(range.chain)) assignments.set(range.chain, new Map());
+      const chain = assignments.get(range.chain);
+      for (let n = range.first; n <= range.last; n++) chain.set(n, range);
+    }
+    for (const atom of atoms) {
+      const range = assignments.get(atom.chain)?.get(atom.resi);
+      atom.ss = range?.ss || 'c';
+      atom.ssbegin = range?.first === atom.resi;
+      atom.ssend = range?.last === atom.resi;
+    }
+  }
+
   // atoms: 3Dmol atoms ({chain, resi, resn, atom, ss, hetflag, icode}).
   // → [{ chain, kind: 'protein'|'nucleic', residues: [{resi, icode, resn, one, ss}] }]
   // One entry per residue (CA for amino acids, P or C4' for nucleotides).
@@ -60,7 +106,7 @@
       if (seen.has(key)) continue;   // alternate locations
       seen.add(key);
       if (!chains.has(a.chain)) chains.set(a.chain, { chain: a.chain, kind: nuc ? 'nucleic' : 'protein', residues: [] });
-      chains.get(a.chain).residues.push({ resi: a.resi, icode: a.icode || '', resn: a.resn, one, ss: nuc ? 'c' : (a.ss === 'h' || a.ss === 's' ? a.ss : 'c') });
+      chains.get(a.chain).residues.push({ resi: a.resi, icode: a.icode || '', resn: a.resn, one, ssbegin: a.ssbegin, ss: nuc ? 'c' : (a.ss === 'h' || a.ss === 's' ? a.ss : 'c') });
     }
     return [...chains.values()];
   }
@@ -71,7 +117,7 @@
     const runs = [];
     residues.forEach((r, i) => {
       const last = runs[runs.length - 1];
-      if (last && last.ss === r.ss && residues[i - 1].resi + 1 >= r.resi) last.to = i;
+      if (last && !r.ssbegin && last.ss === r.ss && residues[i - 1].resi + 1 >= r.resi) last.to = i;
       else runs.push({ ss: r.ss, from: i, to: i });
     });
     const n = residues.length || 1;
@@ -122,5 +168,5 @@
     return out;
   }
 
-  root.ProteinCore = { ONE, AA_NAME, CLASS_NAME, FEATURED, pdbId, featured, chainsFromAtoms, ssSummary, composition, aaClass, quaternaryInfo, seqLines };
+  root.ProteinCore = { ONE, AA_NAME, CLASS_NAME, FEATURED, pdbId, featured, applyAnnotations, chainsFromAtoms, ssSummary, composition, aaClass, quaternaryInfo, seqLines };
 })(typeof window !== 'undefined' ? window : globalThis);
