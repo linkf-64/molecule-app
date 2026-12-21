@@ -482,8 +482,11 @@ ro.observe(host);
 controls.addEventListener('change', () => { dirty = true; });
 // 'start' fires only for user input (drag, wheel, pinch), not for Spin.
 controls.addEventListener('start', () => { userMoved = true; });
+// Periodic table and Proteins hide this page: draw nothing there, also with Spin on.
+let away = false;
+addEventListener('chemicule-view', e => { away = e.detail !== 'molecule'; if (!away) dirty = true; });
 renderer.setAnimationLoop(() => {
-  if (host.hidden) return;
+  if (host.hidden || away) return;
   const moving = controls.update();
   if (!dirty && !moving) return;
   dirty = false;

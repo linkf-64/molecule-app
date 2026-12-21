@@ -64,6 +64,10 @@ function status(msg, err) {
   s.hidden = !msg;
 }
 
+const afterSlide = () => new Promise(done => {
+  const wait = () => document.documentElement.dataset.vtKind ? requestAnimationFrame(wait) : done();
+  wait();
+});
 function busy(on) { $('protGo').disabled = on; $('protView').classList.toggle('loading', on); }
 
 async function load(q) {
@@ -91,6 +95,9 @@ async function load(q) {
       }),
       gql(pdb).catch(() => null)
     ]);
+    if (my !== job) return;
+    // Build the model after the tab slide, so the slide does not stop (the build takes about 0.5 s).
+    await afterSlide();
     if (my !== job) return;
     show(pdb, cif, ent);
     status('');
