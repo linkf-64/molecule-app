@@ -130,7 +130,17 @@ window.openElementCard = query => {
   $('ptCard').scrollIntoView({block:'start'});
   return true;
 };
-function select(sym) { selected = sym; renderGrid(); renderCard(); }
+window.elementContextForAI = () => {
+  const element = elements.find(e => e.symbol === selected);
+  return { element: element || null, isotope: $('ptIsotope')?.value || null };
+};
+function select(sym) {
+  selected = sym;
+  renderGrid();
+  renderCard();
+  window.dispatchEvent(new Event('chemicule-context'));
+}
+$('ptCard').addEventListener('change', () => window.dispatchEvent(new Event('chemicule-context')));
 
 // ---------- views ----------
 
@@ -139,9 +149,12 @@ function setView(v) {
   document.querySelector('.layout').hidden = v !== 'molecule';
   $('tableView').hidden = v !== 'table';
   $('proteinView').hidden = v !== 'protein';
+  // The top search and "Open file" are for molecules only (protein.css hides them on other pages).
+  document.documentElement.dataset.page = v;
   if (v === 'table') { renderGrid(); renderCard(); }
   else if (v === 'protein') window.protApp?.shown();
   else window.molApp?.resize();
+  window.dispatchEvent(new CustomEvent('chemicule-view', { detail: v }));
 }
 const curView = () => document.querySelector('[data-view].on')?.dataset.view || 'molecule';
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {

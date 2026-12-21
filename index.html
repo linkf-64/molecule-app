@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="cryo">
+<html lang="en" data-theme="cryo" data-page="molecule">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Molecule viewer</title>
+<title>Chemicule</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22%231466B0%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2216%22%20rx%3D%2213%22%20ry%3D%225.2%22%20transform%3D%22rotate%28-30%2016%2016%29%22/%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2216%22%20rx%3D%2213%22%20ry%3D%225.2%22%20transform%3D%22rotate%2830%2016%2016%29%22%20stroke%3D%22%235db7fb%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%223.4%22%20fill%3D%22%231466B0%22/%3E%3Ccircle%20cx%3D%2227.3%22%20cy%3D%229.5%22%20r%3D%221.7%22%20fill%3D%22%235db7fb%22%20stroke%3D%22%235db7fb%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="cryo.css?v=11">
 <link rel="stylesheet" href="compare.css?v=4">
 <link rel="stylesheet" href="measure.css?v=1">
-<link rel="stylesheet" href="ai.css?v=3">
+<link rel="stylesheet" href="ai.css?v=5">
 <link rel="stylesheet" href="stereo.css?v=3">
 <link rel="stylesheet" href="share.css?v=2">
 <link rel="stylesheet" href="history.css?v=1">
@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="swap.css?v=4">
 <link rel="stylesheet" href="filedrop.css?v=1">
 <link rel="stylesheet" href="element-context.css?v=1">
-<link rel="stylesheet" href="protein.css?v=1">
+<link rel="stylesheet" href="protein.css?v=3">
 </head>
 <body>
 <header class="bar">
@@ -31,7 +31,7 @@
       <circle cx="16" cy="16" r="3.4" fill="currentColor"/>
       <circle class="dot acc" cx="27.3" cy="9.5" r="1.7"/>
     </svg>
-    Molecule viewer
+    Chemicule
   </h1>
   <nav class="views" aria-label="Views" data-radio>
     <button data-view="molecule" class="on">Molecule</button>
@@ -150,12 +150,22 @@
 <section id="proteinView" class="protview" hidden>
   <div class="pthead">
     <h2>Proteins</h2>
+    <button type="button" id="proteinCompare" aria-expanded="false" aria-controls="proteinPair">Compare proteins</button>
     <form id="protForm" class="protform" autocomplete="off">
       <span class="field"><input id="protQ" type="search" placeholder="PDB ID or protein name, for example 4HHB or insulin" aria-label="Protein to show"></span>
       <button type="submit" id="protGo">Show</button>
     </form>
   </div>
   <div id="protExamples" class="protex"></div>
+  <section id="proteinPair" hidden aria-label="Protein comparison">
+    <form id="pairForm">
+      <label for="pairQ" id="pairLabel">Compare with</label>
+      <input id="pairQ" type="search" required placeholder="Protein name or PDB ID" list="pairExamples">
+      <datalist id="pairExamples"></datalist>
+      <button type="submit">Compare</button>
+    </form>
+    <p id="pairStatus" role="status"></p>
+  </section>
   <div class="protbar">
     <div class="seg protlevels" role="group" aria-label="Structure level" data-radio>
       <button data-level="primary">Primary</button>
@@ -167,6 +177,7 @@
   </div>
   <div id="protView" class="protbody">
     <div class="protmain">
+      <h3 id="firstCaption" hidden></h3>
       <div class="protstage">
         <div id="protViewer" aria-label="3D protein view"></div>
         <div id="protStatus" class="status" role="status">Type a PDB ID or a protein name.</div>
@@ -176,10 +187,15 @@
       </div>
       <div id="protSeq" class="protseq" aria-label="Sequence"></div>
     </div>
+    <div id="secondProtein" hidden>
+      <h3 id="secondCaption"></h3>
+      <div class="protstage"><div id="secondViewer" aria-label="Second protein model"></div></div>
+    </div>
+    <div id="pairResults" hidden></div>
     <aside id="protInfo" class="ptcard protinfo"><p class="tip">Loading…</p></aside>
   </div>
   <div id="protAlts" class="alts protalts"></div>
-  <p class="src">Data: RCSB Protein Data Bank (rcsb.org): structure files, entry facts and search. Secondary structure: the helix and sheet records in the file. 3D view: 3Dmol.js.</p>
+  <p class="src">Data: RCSB Protein Data Bank (rcsb.org): structure files, entry facts and search. Secondary structure uses file annotations or a 3Dmol estimate. 3D view: 3Dmol.js.</p>
 </section>
 
 <section id="tableView" class="ptview" hidden>
@@ -206,7 +222,7 @@
 <script src="struct2d.js?v=7"></script>
 <script src="app.js?v=45"></script>
 <script src="atom-view.js?v=2"></script>
-<script src="ptable.js?v=22"></script>
+<script src="ptable.js?v=24"></script>
 <script src="element-context.js?v=1"></script>
 <script type="importmap">
 { "imports": {
@@ -219,14 +235,14 @@
 <script src="measure.js?v=5"></script>
 <script src="swap.js?v=5"></script>
 <script src="stereo.js?v=4"></script>
-<script src="share.js?v=7"></script>
+<script src="share.js?v=8"></script>
 <script src="export3d.js?v=2"></script>
 <script src="history.js?v=1"></script>
-<script src="ui.js?v=25"></script>
+<script src="ui.js?v=26"></script>
 <script src="filedrop.js?v=2"></script>
-<script src="protein-core.js?v=1"></script>
-<script src="protein.js?v=2"></script>
-<script src="ai.js?v=5"></script>
+<script src="protein-core.js?v=2"></script>
+<script src="protein.js?v=4"></script>
+<script src="ai.js?v=7"></script>
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>

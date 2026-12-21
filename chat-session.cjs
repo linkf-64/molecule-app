@@ -10,7 +10,7 @@ module.exports = async function session(path, openBrowser) {
   process.on('exit', () => fs.rmSync(storageDir, {recursive:true, force:true}));
   const key = crypto.randomBytes(32);
   return createChatGPT({
-    appName:'Molecule Viewer', appId:'molecule-viewer', redirectPort:0, storageDir, openBrowser,
+    appName:'Chemicule', appId:'molecule-viewer', redirectPort:0, storageDir, openBrowser,
     credentialEncryption:{
       id:'session-v1', isAvailable:()=>true,
       encrypt(text) {

@@ -87,3 +87,75 @@
   .protlevels{display:flex;width:100%}
   .protlevels button{flex:1 1 auto;padding:0 6px;font-size:13px}
 }
+#proteinCompare, #pairForm button {
+  border:1px solid var(--bench-line); color:var(--select-dk); background:var(--paper);
+  min-height:44px; padding:0 14px; font-weight:600; border-radius:12px; cursor:pointer;
+}
+#proteinCompare[aria-expanded=true], #pairForm button {background:var(--select);color:var(--on-select)}
+#proteinCompare:disabled {opacity:.55;cursor:wait}
+#pairForm {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0 8px}
+#pairForm label {font-weight:600}
+#pairQ {flex:1;min-width:120px;min-height:44px;border:1px solid var(--bench-line);background:white;border-radius:12px;padding:0 12px}
+#pairStatus:empty {display:none}
+.comparing .protlevels, .paired #protSeq, .paired #protInfo {display:none}
+.protbody.paired {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.paired .protstage {height:clamp(260px,42vh,480px);min-height:0}
+#secondViewer {position:absolute;inset:0;mix-blend-mode:multiply}
+#firstCaption,#secondCaption {font:600 18px/1.2 var(--title-font);margin:0 0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#secondProtein {min-width:0}
+#pairResults {grid-column:1/-1;background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:16px}
+#pairResults table {width:100%;border-collapse:collapse;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+#pairResults caption {text-align:left;font:600 22px var(--title-font);margin-bottom:10px}
+#pairResults th:first-child {text-align:left}
+#pairResults th,#pairResults td {padding:8px;border-bottom:1px solid var(--rule)}
+#pairResults td:last-child {color:var(--select-dk);font-weight:600}
+#pairResults p {font-size:13px;color:var(--muted);margin:12px 0 0}
+@media(max-width:620px) {
+  #pairForm label {width:100%}
+  .protbody.paired {gap:8px}
+  .paired .protstage {height:clamp(160px,48vw,280px)}
+  #firstCaption,#secondCaption {font-size:15px}
+  #pairResults {padding:10px}
+  #pairResults table {font-size:12px}
+  #pairResults th,#pairResults td {padding:8px 2px}
+  .paired .protstage .zoom {display:none}
+}
+
+/* ---- Top search only on the Molecule page (ptable.js sets html[data-page]) ---- */
+html:not([data-page=molecule]) #searchForm,
+html:not([data-page=molecule]) #openFileBtn{display:none}
+
+/* ---- Motion (ui.js section 6; slideSwap kinds "view" and "level") ---- */
+html[data-vt-kind=view] #proteinView{view-transition-name:page-protein}
+html[data-vt-kind=level] .protmain{view-transition-name:stage-view}
+::view-transition-group(page-protein){animation:none}
+::view-transition-old(page-protein){animation:var(--dur-slow-spatial) var(--ease-spatial) both vt-out,var(--dur-default-effects) var(--ease-effects) both vt-fade-out}
+::view-transition-new(page-protein){animation:var(--dur-slow-spatial) var(--ease-spatial) both vt-in,var(--dur-default-effects) 60ms var(--ease-effects) both vt-fade-in}
+
+@keyframes prot-rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes prot-pop{from{opacity:0;transform:translateY(8px) scale(.94)}}
+.protview.enter .pthead>*{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) backwards}
+.protview.enter .pthead>:nth-child(2){animation-delay:60ms}
+.protview.enter .pthead>:nth-child(3){animation-delay:120ms}
+.protview.enter .protex button{animation:prot-pop var(--dur-default-spatial) var(--ease-fast-spatial) backwards;animation-delay:calc(140ms + var(--i,0) * 35ms)}
+.protview.enter .protbar{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) 220ms backwards}
+.protview.enter .protstage{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) 280ms backwards}
+.protview.enter .protinfo,.protview.enter .protseq{animation:prot-rise var(--dur-slow-spatial) var(--ease-spatial) 360ms backwards}
+
+/* Hover and press feedback on the Proteins controls */
+.protex button,#protGo,#proteinCompare{transition:transform var(--dur-fast-spatial) var(--ease-fast-spatial),border-color .15s,background-color .15s,box-shadow .2s}
+.protex button:hover{transform:translateY(-1px);box-shadow:var(--lift)}
+.protex button:active,#protGo:active,#proteinCompare:active{transform:scale(.96)}
+.protseq .r{transition:transform var(--dur-fast-spatial) var(--ease-fast-spatial)}
+.protseq .r:hover{transform:scale(1.18);z-index:2;position:relative}
+.protseq .r.pk{animation:prot-pop var(--dur-default-spatial) var(--ease-fast-spatial)}
+
+/* Benzene loader on the protein stage (ui.js section 6) */
+.protstage.loading .stage-loader{opacity:1}
+.protstage.loading .status{opacity:0}
+#protViewer{transition:opacity var(--dur-slow-effects) var(--ease-effects)}
+
+@media (prefers-reduced-motion:reduce){
+  .protview.enter *,.protseq .r.pk{animation:none!important}
+  .protex button:hover,.protseq .r:hover{transform:none}
+}

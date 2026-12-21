@@ -40,6 +40,7 @@ eq([s.helices, s.strands], [1, 1], 'one helix, one strand');
 eq([s.helixPct, s.strandPct, s.coilPct], [33, 33, 34], 'percentages add to 100');
 // A gap in numbering splits a run (two helices, not one)
 const gap = [{ resi: 1, ss: 'h' }, { resi: 2, ss: 'h' }, { resi: 9, ss: 'h' }];
+eq(P.ssSummary([{resi:35,ss:'h'}, {resi:36,ss:'h',ssbegin:true}]).helices, 2, 'adjacent annotated helices remain separate');
 eq(P.ssSummary(gap).helices, 2, 'chain break splits a helix');
 
 // Composition by side-chain class
@@ -66,5 +67,21 @@ eq(P.quaternaryInfo(null).state, null, 'no entry data');
 // Sequence lines
 const long = Array.from({ length: 125 }, (_, i) => ({ resi: i + 3 }));
 eq(P.seqLines(long, 50).map(l => [l.start, l.items.length]), [[3, 50], [53, 50], [103, 25]], 'lines of 50 with first residue numbers');
+
+// GFP 1EMA has short helices that the renderer can miss.
+const annotated = [4, 8, 9, 57, 60].map(resi => ({chain:'A',resi,ss:'c'}));
+P.applyAnnotations(`data_demo
+loop_
+_struct_conf.conf_type_id
+_struct_conf.beg_auth_asym_id
+_struct_conf.beg_auth_seq_id
+_struct_conf.end_auth_asym_id
+_struct_conf.end_auth_seq_id
+HELX_P A 4 A 8
+HELX_P A 57 A 60
+#
+`, annotated);
+eq(annotated.map(a => a.ss), ['h','h','c','h','h'], 'author helix ranges');
+eq(annotated.map(a => a.ssbegin), [true,false,false,true,false], 'helix starts');
 
 console.log(`protein tests passed (${n})`);

@@ -512,7 +512,7 @@ function structureText(kind) {
   if (orig) return { text: orig, written: false };
   const why = molfileLimit(c.atoms, c.bonds);
   if (why) return { why };
-  const comment = c.bondsGuessed ? GUESSED_COMMENT : `Written by Molecule viewer from ${c.src || c.title || 'the current structure'}.`;
+  const comment = c.bondsGuessed ? GUESSED_COMMENT : `Written by Chemicule from ${c.src || c.title || 'the current structure'}.`;
   const mol = writeMolfile({ atoms: c.atoms, bonds: c.bonds, charge: c.charge, iso: c.iso, title: c.title, comment });
   return { text: kind === 'mol' ? mol : mol + '$$$$\n', written: true, guessed: !!c.bondsGuessed };
 }

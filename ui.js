@@ -37,7 +37,7 @@ function attachMarker(group) {
 document.querySelectorAll('.views, .seg[data-radio]').forEach(attachMarker);
 
 // ---------- 2. press shell ----------
-const PRESS = '#go, .hl button, .seg button, .views button, .cardbtns button, .isoreset, .alts button';
+const PRESS = '#go, .hl button, .seg button, .views button, .cardbtns button, .isoreset, .alts button, #protGo, #proteinCompare, #pairForm button, .protex button, #protAssemblyRetry';
 document.addEventListener('pointerdown', e => {
   if (reduce.matches || e.button !== 0) return;
   const b = e.target.closest(PRESS);
@@ -93,12 +93,13 @@ if (table && grid) {
 {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const ORDER = {
-    view: ['molecule', 'table'],
+    view: ['molecule', 'table', 'protein'],
+    level: ['primary', 'secondary', 'tertiary', 'quaternary'],
     sview: ['3d', 'skeletal', 'displayed', 'condensed'],
     style: ['ballstick', 'glass', 'stick', 'sphere', 'line'],
     renderer: ['studio', 'classic']
   };
-  const TARGET = { view: () => document.querySelector('.layout:not([hidden]), #tableView:not([hidden])'), sview: () => document.querySelector('.view3d'), style: () => document.querySelector('.view3d'), renderer: () => document.querySelector('.view3d') };
+  const TARGET = { view: () => document.querySelector('.layout:not([hidden]), #tableView:not([hidden]), #proteinView:not([hidden])'), level: () => document.querySelector('.protmain'), sview: () => document.querySelector('.view3d'), style: () => document.querySelector('.view3d'), renderer: () => document.querySelector('.view3d') };
   let vt = null;
   window.slideSwap = (kind, from, to, update) => {
     if (from === to) return update();
@@ -108,7 +109,7 @@ if (table && grid) {
       update();
       const el = TARGET[kind]?.();
       if (el && !reduce.matches) {
-        const px = kind === 'view' ? 64 : kind === 'sview' ? 48 : 24;
+        const px = kind === 'view' ? 64 : kind === 'sview' || kind === 'level' ? 48 : 24;
         el.animate([{ transform: `translateX(${dir === 'fwd' ? px : -px}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
           { duration: kind === 'view' ? 510 : 370, easing: 'cubic-bezier(.5,1.05,.2,1)' });
       }
@@ -177,3 +178,46 @@ if (table && grid) {
   xs.addEventListener?.('change', set);
   mq.addEventListener?.('change', set); set();
 })();
+
+// ---------- 6. Proteins page: entry, and the benzene loader on its stage ----------
+// Entry: the header, examples (one after another), level bar, stage and card
+// rise into place each time the page opens (protein.css .protview.enter).
+// Loader: the same benzene as the Molecule stage while protein.js loads an
+// entry (#protView.loading); the caption follows #protStatus.
+{
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const view = document.getElementById('proteinView');
+  if (view) {
+    let timer;
+    new MutationObserver(() => {
+      if (view.hidden || reduce.matches) return;
+      view.querySelectorAll('.protex button').forEach((b, i) => b.style.setProperty('--i', i));
+      view.classList.remove('enter');
+      void view.offsetWidth;
+      view.classList.add('enter');
+      clearTimeout(timer);
+      timer = setTimeout(() => view.classList.remove('enter'), 1200);
+    }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  const stage = document.querySelector('.protstage'), body = document.getElementById('protView'), status = document.getElementById('protStatus');
+  if (stage && body) {
+    const box = document.createElement('div');
+    box.className = 'stage-loader';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = `<svg class="benzene bz-stage" viewBox="0 0 24 24" aria-hidden="true">
+      <path class="ring" pathLength="1" d="M12 3 19.794 7.5V16.5L12 21 4.206 16.5V7.5Z"/>
+      <circle class="pi" cx="12" cy="12" r="5" pathLength="1" transform="rotate(-90 12 12)"/>
+      <circle class="e" r="1.4"><animateMotion dur="900ms" repeatCount="indefinite" path="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10"/></circle>
+    </svg><span class="cap">Loading from the RCSB PDB…</span>`;
+    stage.appendChild(box);
+    const cap = box.querySelector('.cap');
+    const caption = () => { const t = (status?.textContent || '').trim(); if (t && !status.classList.contains('err')) cap.textContent = t; };
+    if (status) new MutationObserver(caption).observe(status, { childList: true, characterData: true, subtree: true, attributes: true });
+    let timer;
+    new MutationObserver(() => {
+      clearTimeout(timer);
+      if (body.classList.contains('loading')) { caption(); timer = setTimeout(() => stage.classList.add('loading'), 150); }
+      else stage.classList.remove('loading');
+    }).observe(body, { attributes: true, attributeFilter: ['class'] });
+  }
+}
