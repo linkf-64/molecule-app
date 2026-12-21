@@ -1,0 +1,16 @@
+#molLab { margin:0 0 16px; font:500 13px/1.45 var(--sans); color:var(--ink) }
+#molLab .labrow { display:flex; gap:5px; flex-wrap:wrap; align-items:center }
+#molLab button, #ffDialog button { background:#f2f9ff; color:#174977; border:1px solid #c7e0f6; padding:8px 11px; border-radius:10px; cursor:pointer; font:600 13px/1.4 var(--sans) }
+#molLab button:hover, #ffDialog button:hover { background:#dfedff }
+#molLab button[aria-pressed=true], #molLab form button { color:white; background:#09589c }
+#molLab button:disabled { opacity:.6; cursor:wait }
+#molLab form { border:1px solid var(--rule); padding:12px; margin-top:8px; border-radius:12px }
+#molLab form input { width:100%; padding:8px; border:1px solid var(--rule); border-radius:8px; margin:6px 0; font:14px var(--mono); background:white; color:var(--ink) }
+#molLab small { display:block; font-size:12px; color:#44617b; margin-top:6px }
+#labNote:not(:empty) { margin-top:6px }
+#ffDialog { width:min(520px,94vw); padding:18px; border:1px solid var(--rule); border-radius:18px; color:var(--ink); background:white }
+#ffDialog::backdrop { background:#14365955 }
+#ffDialog .ffView { position:relative; height:min(43vh,400px); margin:12px 0 }
+#ffDialog input { width:100% }
+#ffDialog .ffLine { display:flex; justify-content:space-between; align-items:center; gap:10px }
+#ffDialog p { font-size:13px; line-height:1.5 }

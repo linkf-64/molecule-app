@@ -11,3 +11,17 @@
   background:#fff;color:var(--ink);font:12px/1 var(--mono)}
 .gearbody .sharelink:focus-visible{outline:2px solid var(--select);outline-offset:1px}
 .gearbody .sharelink[hidden]{display:none}
+
+.gearbody .sharerow select{
+  min-height:38px;
+  padding:0 8px;
+  border:1px solid var(--bench-line);
+  border-radius:var(--r);
+  background:var(--bench);
+  color:var(--bench-ink);
+  font:inherit;
+}
+.gearbody .sharerow select:focus-visible{
+  outline:2px solid var(--nitrogen);
+  outline-offset:2px;
+}
