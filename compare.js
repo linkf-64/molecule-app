@@ -6,7 +6,7 @@
 // fetchStructure, fetchFacts (resolve.js), molApp (app.js).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView } from './compare-core.js?v=1';
+import { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName } from './compare-core.js?v=2';
 
 const FOV = 35;
 const VDW = { H: 1.2, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98 };
@@ -45,9 +45,9 @@ panel.innerHTML = `
   </div>
   <div class="cmp-panes">
     <figure class="cmp-pane" data-side="left"><div class="cmp-gl" aria-label="3D view, current molecule"></div><p class="cmp-msg" role="status"></p>
-      <figcaption><strong class="cmp-name">—</strong><span class="cmp-formula"></span><span class="cmp-mass"></span></figcaption></figure>
+      <figcaption><strong class="cmp-name"></strong><span class="cmp-formula"></span><span class="cmp-mass"></span></figcaption></figure>
     <figure class="cmp-pane" data-side="right"><div class="cmp-gl" aria-label="3D view, second molecule"></div><p class="cmp-msg" role="status"></p>
-      <figcaption><strong class="cmp-name">—</strong><span class="cmp-formula"></span><span class="cmp-mass"></span></figcaption></figure>
+      <figcaption><strong class="cmp-name"></strong><span class="cmp-formula"></span><span class="cmp-mass"></span></figcaption></figure>
   </div>
   <p class="cmp-hint">Drag to rotate, scroll or pinch to zoom. Esc closes.</p>`;
 document.body.appendChild(panel);
@@ -197,17 +197,18 @@ function setMsg(p, text, err) {
   m.classList.toggle('err', !!err);
 }
 function setCaption(p, { name, formula, mass }) {
-  p.el.querySelector('.cmp-name').textContent = name || '—';
+  p.el.querySelector('.cmp-name').textContent = name || '';
   p.el.querySelector('.cmp-formula').textContent = formula || '';
   p.el.querySelector('.cmp-mass').textContent = mass ? `${(+mass).toFixed(2)} g/mol` : '';
 }
-async function facts(p, cid, mol, name, token) {
-  setCaption(p, { name, formula: hillFormula(mol.atoms) });
+async function facts(p, cid, mol, name, token, query) {
+  const local = hillFormula(mol.atoms);
+  setCaption(p, { name: captionName({ name, query, formula: local }), formula: local });
   if (!cid || typeof fetchFacts !== 'function') return;
   try {
     const f = await fetchFacts(cid);
     if (token !== p.token) return;
-    setCaption(p, { name: name || f.Title || f.IUPACName, formula: f.MolecularFormula, mass: f.MolecularWeight });
+    setCaption(p, { name: captionName({ name, title: f.Title, iupac: f.IUPACName, query, formula: f.MolecularFormula || local }), formula: f.MolecularFormula || local, mass: f.MolecularWeight });
   } catch { /* keep the local formula */ }
 }
 
@@ -220,7 +221,7 @@ function loadLeft() {
   if (!mol) { clear(p); p.mol = null; setMsg(p, 'No molecule loaded in the main view.'); setCaption(p, {}); return; }
   setMsg(p, '');
   build(p, mol);
-  facts(p, cur?.cid, mol, cur?.title, p.token);
+  facts(p, cur?.cid, mol, cur?.title, p.token, cur?.query);
 }
 
 async function loadRight(q) {
@@ -240,7 +241,7 @@ async function loadRight(q) {
     if (!mol) throw new Error('Could not read the structure.');
     setMsg(p, '');
     build(p, mol);
-    facts(p, cid, mol, r.corrected || (cid ? '' : q), token);
+    facts(p, cid, mol, r.corrected, token, q);
   } catch (e) {
     if (token === p.token) setMsg(p, e?.message || 'Could not load this molecule.', true);
   }

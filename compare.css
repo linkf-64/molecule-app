@@ -34,7 +34,7 @@
 .cmp-bar .cmp-close{display:grid;place-items:center;width:42px;padding:0;margin-left:auto;background:#fff}
 
 .cmp-panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0}
-.cmp-pane{position:relative;margin:0;display:flex;flex-direction:column;min-width:0;min-height:300px;border:1px solid var(--rule,#DCE9F5);border-radius:12px;background:var(--bench,#EAF4FD);overflow:hidden}
+.cmp-pane{position:relative;margin:0;display:flex;flex-direction:column;min-width:0;min-height:300px;border:1px solid var(--rule,#DCE9F5);border-radius:12px;background:linear-gradient(180deg,#ffffff 0%,#f2f9ff 45%,#dcefff 100%);overflow:hidden}
 .cmp-gl{position:relative;flex:1;min-height:0;touch-action:none}
 .cmp-gl canvas{position:absolute;inset:0;display:block;cursor:grab}
 .cmp-gl canvas:active{cursor:grabbing}
@@ -57,24 +57,30 @@ html.cmp-on body{overflow:hidden}
   .cmp-bar .cmp-link{order:1}
   .cmp-bar .cmp-close{order:2}
 }
-@media (max-width:480px){
-  .stagebar .cmp-open{padding:0 10px;font-size:13px}
-}
 
 @media (prefers-reduced-motion:reduce){
   .cmp{transform:none;transition:opacity var(--dur-fast-effects,120ms) var(--ease-effects,ease)}
   .stagebar .cmp-open:active{transform:none}
 }
 
-/* Narrow screens: icon-only Compare button so all four view tabs fit.
-   The text stays in the button (font-size 0) for screen readers. */
+/* Narrow screens: keep the "Compare" text label, with tighter padding so the
+   four view tabs, Compare and the gear fit in one row. */
 @media (max-width:520px){
-  .stagebar .cmp-open{padding:0;width:44px;font-size:0;display:grid;place-items:center}
-  .stagebar .cmp-open::before{content:"";width:20px;height:20px;background:currentColor;
-    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='7' height='14' rx='2'/%3E%3Crect x='14' y='5' width='7' height='14' rx='2'/%3E%3C/svg%3E") center/contain no-repeat;
-            mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='7' height='14' rx='2'/%3E%3Crect x='14' y='5' width='7' height='14' rx='2'/%3E%3C/svg%3E") center/contain no-repeat}
+  .stagebar .cmp-open{padding:0 9px;font-size:13px;white-space:nowrap}
 }
 @media (max-width:400px){
   .stagebar{gap:4px;padding:8px 8px}
   .sview button{padding:0 4px}
+  .stagebar .cmp-open{padding:0 7px;font-size:12px}
+}
+/* 360 px phones: one more squeeze so the Condensed tab is not cut off. */
+@media (max-width:400px){
+  .stagebar{gap:3px;padding:8px 6px}
+  .stagebar .cmp-open{padding:0 5px;font-size:12px;letter-spacing:-.01em}
+  .stagebar .gear summary{width:40px}
+  .stagebar .sview button{padding:0 4px}
+}
+@media (max-width:380px){
+  .stagebar .cmp-open{font-size:11px;padding:0 4px}
+  .stagebar .sview button{padding:0 2px}
 }

@@ -108,3 +108,13 @@ const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
 const scale = (p, k) => [p[0] * k, p[1] * k, p[2] * k];
 const norm = p => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
+
+// Caption name of a pane: first non-empty of the given names, then the search
+// text, then the formula. Never an empty string and never a dash.
+export function captionName({ name, title, iupac, query, formula } = {}) {
+  for (const v of [name, title, iupac, query, formula]) {
+    const t = typeof v === 'string' ? v.trim() : '';
+    if (t) return t;
+  }
+  return 'Unnamed molecule';
+}

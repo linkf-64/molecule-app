@@ -5,7 +5,7 @@ import fs from 'node:fs';
 
 const src = fs.readFileSync(new URL('../compare-core.js', import.meta.url), 'utf8');
 const core = await import('data:text/javascript,' + encodeURIComponent(src));
-const { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView } = core;
+const { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName } = core;
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
 // V2000: formaldehyde, H2C=O, with lower-case element in one row and a $$$$ trailer.
@@ -80,5 +80,13 @@ assert.equal(hillFormula(['N', 'H', 'C', 'C', 'H', 'H', 'H', 'H', 'H', 'O'].map(
 // linkedView: scale position and target by the ratio of fit distances, keep up.
 const lv = linkedView({ position: [0, 3, 4], target: [1, 0, 0], up: [0, 1, 0] }, 5, 10);
 assert.deepEqual(lv, { position: [0, 6, 8], target: [2, 0, 0], up: [0, 1, 0] });
+
+assert.equal(captionName({ name: 'caffeine', query: 'x' }), 'caffeine');
+assert.equal(captionName({ name: '', title: ' Aspirin ' }), 'Aspirin');
+assert.equal(captionName({ name: '', title: '', iupac: 'oxidane', query: 'water' }), 'oxidane');
+assert.equal(captionName({ query: 'water', formula: 'H2O' }), 'water');
+assert.equal(captionName({ query: '  ', formula: 'H2O' }), 'H2O');
+assert.notEqual(captionName({}), '—');
+assert.ok(captionName({}).length > 0);
 
 console.log('Compare helpers: molfile V2000/V3000 parse, fit sphere and distance, bond offsets, Hill formula, linked view passed');
