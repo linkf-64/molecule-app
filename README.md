@@ -2,6 +2,8 @@
 
 A web app that makes a 3D model of a chemical from the name that you type.
 
+**[Open Chemicule](https://linkf-64.github.io/molecule-app/)** — it runs in the browser. You do not need to install anything.
+
 - Accepts common names, IUPAC names, formulas, SMILES, InChI and CAS numbers. It corrects small spelling errors.
 - Uses CPK colours. Grey rods show the bonds: 2 rods for a double bond, 3 for a triple bond, and a dashed rod for an aromatic bond.
 - Use `bonds` for all model bonds or `hydrogen bonds` for bonds to H. The search uses explicit model bonds only. It does not infer intermolecular hydrogen bonds.
@@ -16,7 +18,9 @@ A web app that makes a 3D model of a chemical from the name that you type.
 - Shows the IUPAC name. For isotope records and for picked isotopes, the app makes the IUPAC isotope name from the parent name: `(²H₂)oxidane` for heavy water, `(²H₆)benzene` (IUPAC 2013, P-82). The formula shows the nuclides, for example `²H₂O`.
 - Accepts Unicode formulas (`H₂O`, `NH₄⁺`, `CO₃²⁻`), charged formulas (`CO3^2-`, `CO3 2-`, `Fe3+`) and the prefixes `cid:`, `smiles:` and `inchi:`. A charged formula is matched by formula and charge, so `CO₃²⁻` gives carbonate, not bicarbonate.
 
-## Run the app
+## Run the app on your own computer (optional)
+
+The [live app](https://linkf-64.github.io/molecule-app/) needs no steps. Use these steps only to change the code.
 
 1. Open a terminal in this folder.
 2. Run `python3 -m http.server 8765`.
