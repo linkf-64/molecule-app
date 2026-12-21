@@ -1,0 +1,24 @@
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { tipPlace } = require('../geom3d.js');
+let fails = 0;
+const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) fails++; };
+const inside = (p, w, h, hw, hh) => p.left >= 0 && p.top >= 0 && p.left + w <= hw && p.top + h <= hh;
+
+let p = tipPlace(100, 100, 80, 24, 800, 600);
+check('middle: right and below the pointer', p.left === 114 && p.top === 114, p);
+p = tipPlace(780, 100, 80, 24, 800, 600);
+check('right edge: flips to the left', p.left === 780 - 14 - 80 && p.top === 114, p);
+p = tipPlace(100, 590, 80, 24, 800, 600);
+check('bottom edge: flips above', p.top === 590 - 14 - 24 && p.left === 114, p);
+p = tipPlace(795, 595, 80, 24, 800, 600);
+check('corner: flips both ways', p.left === 701 && p.top === 557, p);
+p = tipPlace(5, 5, 80, 24, 800, 600);
+check('top-left corner stays inside', inside(p, 80, 24, 800, 600), p);
+p = tipPlace(30, 30, 200, 24, 100, 600);
+check('tip wider than host: clamped to pad', p.left === 4, p);
+let all = true;
+for (let x = -10; x <= 810; x += 17) for (let y = -10; y <= 610; y += 13) if (!inside(tipPlace(x, y, 120, 30, 800, 600), 120, 30, 800, 600)) all = false;
+check('always inside the host (grid sweep)', all);
+console.log(fails ? 'FAILED ' + fails : 'all passed');
+process.exit(fails ? 1 : 0);

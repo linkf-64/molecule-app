@@ -125,9 +125,16 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const stageColor = () => getComputedStyle(document.documentElement).getPropertyValue('--stage').trim() || '#0a2540';
-// Classic keeps a solid background even when a theme sets --stage-clear:
-// 3Dmol fades the molecule with the background alpha, so it cannot be clear.
-const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: stageColor(), antialias: true });
+// A theme can set --stage-clear:1 to show the page's stage gradient (.stage in
+// cryo.css), as Studio does. 3Dmol fades the whole molecule with a clear (alpha 0)
+// background, so Classic stays opaque instead: the canvas is white and cryo.css
+// multiplies it over the gradient (mix-blend-mode), so white shows the gradient.
+const stageClear = () => getComputedStyle(document.documentElement).getPropertyValue('--stage-clear').trim() === '1';
+const classicBg = () => stageClear() ? '#ffffff' : stageColor();
+const viewer = $3Dmol.createViewer($('viewer'), { backgroundColor: classicBg(), antialias: true });
+// Call again after a theme change.
+const applyClassicStage = () => { viewer.setBackgroundColor(classicBg(), 1); viewer.render(); };
+addEventListener('themechange', applyClassicStage);
 const state = {
   style: 'ballstick', labels: false, hydrogens: true, spin: false, loading: 0,
   renderer: 'studio', molKey: '', // renderer: 'classic' (3Dmol.js) or 'studio' (Three.js, studio.js)

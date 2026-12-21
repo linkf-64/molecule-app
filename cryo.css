@@ -47,6 +47,8 @@
 [data-theme=cryo] .views button.on,[data-theme=cryo] .seg[data-radio] button.on{font-weight:600}
 [data-theme=cryo] .seg-marker{box-shadow:inset 0 0 0 1px #6cbff8,0 1px 3px #1e64a426}
 /* Stage: white at the top fading to ice blue; the model casts a blue-tinted shadow. */
+/* Classic (3Dmol) canvas is opaque white: multiply lets the stage gradient show through. */
+[data-theme=cryo] #viewer{mix-blend-mode:multiply}
 [data-theme=cryo] .stage{background:linear-gradient(180deg,#ffffff 0%,#f2f9ff 45%,#dcefff 100%);color:var(--bench-ink)}
 [data-theme=cryo] #studio{background:transparent}
 [data-theme=cryo] .flat{background:linear-gradient(180deg,#ffffff 0%,#f2f9ff 50%,#e2f1ff 100%)}

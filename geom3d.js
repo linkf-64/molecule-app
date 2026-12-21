@@ -193,4 +193,17 @@ function viewDirection(points, def = [0, 0.243, 0.970], { minGap = 1.1, samples 
   return { dir: best, score: score(best), defScore };
 }
 
-if (typeof module !== 'undefined') module.exports = { modelQuality, relaxGeometry, idealLength, parseMolBlock, viewDirection };
+// Tooltip position inside a host box (WORK LIST #10). (x, y): pointer in host pixels;
+// (w, h): tooltip size; (hw, hh): host size. Default: right of and below the pointer.
+// Near the right or bottom edge it flips to the left or above, then it is clamped to
+// stay fully inside the host (pad px from each edge).
+function tipPlace(x, y, w, h, hw, hh, gap = 14, pad = 4) {
+  let left = x + gap, top = y + gap;
+  if (left + w + pad > hw) left = x - gap - w;
+  if (top + h + pad > hh) top = y - gap - h;
+  left = Math.max(pad, Math.min(left, hw - w - pad));
+  top = Math.max(pad, Math.min(top, hh - h - pad));
+  return { left, top };
+}
+
+if (typeof module !== 'undefined') module.exports = { modelQuality, relaxGeometry, idealLength, parseMolBlock, viewDirection, tipPlace };

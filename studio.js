@@ -458,19 +458,45 @@ renderer.setAnimationLoop(() => {
 });
 
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-renderer.domElement.addEventListener('pointermove', e => {
-  if (e.buttons || !current) { tip.hidden = true; return; }
+let tipTimer = 0;
+const hideTip = () => { clearTimeout(tipTimer); tip.hidden = true; };
+// Show the tip for the atom under the pointer; place it inside the host (tipPlace, geom3d.js).
+function probe(e) {
+  if (!current) { hideTip(); return false; }
   const r = renderer.domElement.getBoundingClientRect();
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const hit = ray.intersectObjects(atomMeshes, false)[0];
-  if (!hit) { tip.hidden = true; return; }
+  if (!hit) { hideTip(); return false; }
   tip.textContent = current.describe(hit.object.userData.atom);
-  tip.style.left = (e.clientX - r.left + 14) + 'px';
-  tip.style.top = (e.clientY - r.top + 14) + 'px';
-  tip.hidden = false;
+  tip.hidden = false; // visible first, so its size can be measured
+  const p = globalThis.tipPlace?.(e.clientX - r.left, e.clientY - r.top, tip.offsetWidth, tip.offsetHeight, host.clientWidth, host.clientHeight)
+    || { left: e.clientX - r.left + 14, top: e.clientY - r.top + 14 };
+  tip.style.left = p.left + 'px';
+  tip.style.top = p.top + 'px';
+  return true;
+}
+let touchDown = null;
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') return; // touch: see pointerup (a drag is a rotate, not a hover)
+  if (e.buttons) { hideTip(); return; }
+  probe(e);
 });
-renderer.domElement.addEventListener('pointerleave', () => { tip.hidden = true; });
+// Touch: show the tip on a tap, hide it after 2 s, on the next touch or on scroll.
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  hideTip();
+  touchDown = { x: e.clientX, y: e.clientY };
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'touch' || !touchDown) return;
+  const tap = Math.hypot(e.clientX - touchDown.x, e.clientY - touchDown.y) < 10;
+  touchDown = null;
+  if (tap && probe(e)) tipTimer = setTimeout(hideTip, 2000);
+});
+renderer.domElement.addEventListener('pointercancel', () => { touchDown = null; hideTip(); });
+renderer.domElement.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hideTip(); });
+addEventListener('scroll', hideTip, { capture: true, passive: true });
 
 window.Studio = {
   draw,
