@@ -281,9 +281,13 @@ function describeAtom(atom) {
 
 const useStudio = () => state.renderer === 'studio' && window.Studio;
 
+// Classic is rebuilt only when something changed while Studio was on.
+// Switching Studio -> Classic with nothing new then needs no rebuild (was 140-450 ms).
+let classicStale = true;
 function render() {
   if (!state.model) return;
   if (useStudio()) {
+    classicStale = true;
     Studio.draw({
       key: state.molKey, atoms: state.atoms, bonds: state.bonds, byIndex: state.byIndex,
       style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl, labelOf, forceLabel,
@@ -292,6 +296,7 @@ function render() {
     });
     return;
   }
+  classicStale = false;
   viewer.removeAllShapes();
   viewer.removeAllLabels();
   const cf = atomColor;
@@ -918,9 +923,11 @@ function setRenderer(r) {
   document.querySelectorAll('[data-renderer]').forEach(x => x.classList.toggle('on', x.dataset.renderer === r));
   window.Studio?.show(r === 'studio');
   applySpin();
-  render();
+  if (r === 'studio' || classicStale) render();
   if (r === 'classic') { viewer.resize(); viewer.render(); }
 }
+// Other tabs: stop the Classic spin; it starts again on the Molecule tab.
+addEventListener('chemicule-view', e => { if (e.detail === 'molecule') applySpin(); else viewer.spin(false); });
 document.querySelectorAll('[data-renderer]').forEach(b => b.addEventListener('click', () => slide('renderer', state.renderer, b.dataset.renderer, () => setRenderer(b.dataset.renderer))));
 // studio.js is a module and loads after this script.
 addEventListener('studio-ready', () => { if (state.renderer === 'studio') setRenderer('studio'); });

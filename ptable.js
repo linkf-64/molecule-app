@@ -29,14 +29,17 @@ function cell(e, counts) {
     <b>${e.symbol}</b><span class="nm">${esc(e.name)}</span><span class="wt">${weightText(e)}</span></button>`;
 }
 
+let gridKey = '';
 function renderGrid() {
   const counts = window.molApp?.counts() ?? {};
   const present = elements.filter(e => counts[e.symbol]);
   $('ptMolecule').innerHTML = present.length ? `<h3>Atoms in ${esc(window.molApp.title())}</h3>
     <div class="atom-tools">${present.map(e => `<button type="button" data-atom="${e.symbol}" aria-pressed="${selected===e.symbol}">${e.name} × ${counts[e.symbol]}</button>`).join('')}</div>` : '';
   const f = $('ptFind').value.trim().toLowerCase();
-  $('ptGrid').innerHTML = elements.map(e => cell(e, counts)).join('') +
-    `<span class="fmark" style="grid-column:3;grid-row:9">57–70</span><span class="fmark" style="grid-column:3;grid-row:10">89–102</span>`;
+  // Same molecule, search, filter and selection: keep the 118 tiles (no rebuild on each visit).
+  const key = JSON.stringify([elements.length, counts, f, catFilter, selected]);
+  if (key !== gridKey || !$('ptGrid').firstChild) { gridKey = key; $('ptGrid').innerHTML = elements.map(e => cell(e, counts)).join('') +
+    `<span class="fmark" style="grid-column:3;grid-row:9">57–70</span><span class="fmark" style="grid-column:3;grid-row:10">89–102</span>`; }
   // Dim the elements that do not match the search or the category filter.
   if (f || catFilter) {
     for (const b of $('ptGrid').querySelectorAll('.el')) {
