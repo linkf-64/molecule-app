@@ -4,6 +4,12 @@ A web app that makes a 3D model of a chemical from the name that you type.
 
 **[Open Chemicule](https://linkf-64.github.io/molecule-app/)** — it runs in the browser. You do not need to install anything.
 
+![Chemicule showing a 3D model of caffeine with its facts](docs/screenshots/molecule.png)
+
+| Periodic table | Proteins: haemoglobin and GFP side by side | Phone |
+|---|---|---|
+| ![Periodic table with the atoms of caffeine outlined](docs/screenshots/periodic-table.png) | ![Haemoglobin and green fluorescent protein compared by secondary structure](docs/screenshots/proteins-compare.png) | ![Citric acid in 3D on a phone](docs/screenshots/phone.png) |
+
 - Accepts common names, IUPAC names, formulas, SMILES, InChI and CAS numbers. It corrects small spelling errors.
 - Uses CPK colours. Grey rods show the bonds: 2 rods for a double bond, 3 for a triple bond, and a dashed rod for an aromatic bond.
 - Use `bonds` for all model bonds or `hydrogen bonds` for bonds to H. The search uses explicit model bonds only. It does not infer intermolecular hydrogen bonds.
