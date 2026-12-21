@@ -313,6 +313,12 @@ a{color:var(--nitrogen)}
 .gearbody h4:first-child{margin-top:0}
 .gearbody .seg{justify-self:start}
 .gearbody .hint{margin:0}
+/* Keep the popover inside the screen; scroll inside it if a screen is very short. */
+.gearbody{max-height:calc(100dvh - 250px);min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.gearbody .gearfoot{margin-top:4px}
+.gearbody .gearhelp[hidden]{display:none}
+.gearbody .gearhelp p{margin:0 0 6px}
+.gearbody .gearhelp p:last-child{margin:0}
 
 /* Long values in the data sheet (for example the IUPAC name of a peptide):
    three lines, then "Show all". */

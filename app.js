@@ -879,6 +879,12 @@ toggle('spinBtn', 'spin', applySpin);
   gear?.addEventListener('toggle', () => { if (gear.open) show(); });
   clr?.addEventListener('click', () => { if (window.MolCache) MolCache.clear().then(show).catch(() => {}); });
   show();
+  // "Help" link: shows the Offline and Mouse and touch notes (hidden, to keep the popover short).
+  const helpBtn = $('gearHelpBtn'), help = $('gearHelp');
+  helpBtn?.addEventListener('click', () => {
+    help.hidden = !help.hidden;
+    helpBtn.setAttribute('aria-expanded', String(!help.hidden));
+  });
 }
 function zoomModel(factor) {
   if (!state.model) return;

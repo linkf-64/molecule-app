@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Exo+2:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 <link rel="stylesheet" href="cryo.css?v=10">
 <link rel="stylesheet" href="compare.css?v=3">
 <link rel="stylesheet" href="measure.css?v=1">
@@ -76,10 +76,11 @@
             <button type="button" id="molBtn" title="Save the first structure as a MOL file">MOL</button>
           </div>
           <input id="shareLink" class="sharelink" type="text" readonly aria-label="Link to this view" hidden>
-          <h4>Offline</h4>
-          <p class="hint"><span id="savedLine">Saved molecules: 0</span> · <button type="button" id="savedClear" class="linkbtn" aria-label="Clear saved molecules">Clear</button></p>
-          <h4>Mouse and touch</h4>
-          <p class="hint">Drag to rotate. Scroll or pinch to zoom. Right-drag or two-finger drag to move. Double-click an atom to centre it.</p>
+          <p class="hint gearfoot"><span id="savedLine">Saved molecules: 0</span> · <button type="button" id="savedClear" class="linkbtn" aria-label="Clear saved molecules">Clear</button> · <button type="button" id="gearHelpBtn" class="linkbtn" aria-expanded="false" aria-controls="gearHelp">Help</button></p>
+          <div id="gearHelp" class="hint gearhelp" hidden>
+            <p><strong>Offline:</strong> molecules that you open are saved on this device, so they open again without a network.</p>
+            <p><strong>Mouse and touch:</strong> drag to rotate. Scroll or pinch to zoom. Right-drag or two-finger drag to move. Double-click an atom to centre it.</p>
+          </div>
         </div>
       </details>
     </div>
@@ -165,7 +166,7 @@
 <script src="highlight.js?v=18"></script>
 <script src="isotopes.js?v=17"></script>
 <script src="struct2d.js?v=7"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 <script src="atom-view.js?v=2"></script>
 <script src="ptable.js?v=20"></script>
 <script src="element-context.js?v=1"></script>
