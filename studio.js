@@ -523,6 +523,25 @@ window.Studio = {
     floor.material.color.set(shadowInk());
     dirty = true;
   },
+  printPNG(scale) {
+    const w = host.clientWidth, h = host.clientHeight;
+    if (![2,4].includes(scale) || !w || !h || w*h*scale*scale > 20000000)
+      throw Error('Choose a smaller image size.');
+    const bg = scene.background, alpha = renderer.getClearAlpha(), ratio = renderer.getPixelRatio();
+    try {
+      scene.background = null;
+      renderer.setClearAlpha(0);
+      renderer.setDrawingBufferSize(w,h,scale);
+      renderer.render(scene,camera);
+      return new Promise((resolve,reject) => renderer.domElement.toBlob(blob =>
+        blob ? resolve(blob) : reject(Error('Image export failed.')), 'image/png'));
+    } finally {
+      scene.background = bg;
+      renderer.setClearAlpha(alpha);
+      renderer.setDrawingBufferSize(w,h,ratio);
+      dirty = true;
+    }
+  },
   // PNG of the current frame (render now, read the canvas in the same task).
   snapshot(type = 'image/png') { renderer.render(scene, camera); return renderer.domElement.toDataURL(type); },
   // Atom under a client point, or null (for the measure tool).
