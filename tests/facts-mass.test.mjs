@@ -27,6 +27,15 @@ near(mass(water, new Map(), '18.010564683'), 18.010565, 5e-7, 'unlabelled water 
 near(ctx.monoisotopicMass(water.atoms, null, 0, ISO, EL), 18.010565, 5e-6, 'unlabelled water (computed)');
 near(mass(water, new Map([[1, 2], [2, 2]]), '18.010564683'), 20.02312, 5e-5, 'water + 2H2');
 
+// D₂O record (PubChem CID 24602): ²H is in the record and in PubChem's exact mass.
+// The isotope shift must not be added a second time.
+const recD = new Map([[1, 2], [2, 2]]);
+const massR = (m, iso, pc, rec) => ctx.exactMassValue(pc, m.atoms, iso, 0, ISO, EL, rec);
+near(massR(water, recD, '20.023118175', recD), 20.023118, 5e-6, 'D2O record as given');
+near(massR(water, new Map([[1, 3], [2, 3]]), '20.023118175', recD), 22.027013, 5e-6, 'D2O record changed to T2O');
+near(massR(water, new Map(), '20.023118175', recD), 18.010565, 5e-5, 'D2O record changed to natural');
+near(massR(water, new Map([[1, 2]]), '20.023118175', recD), 19.016842, 5e-5, 'D2O record changed to HDO');
+
 // Glucose C6H12O6 + 13C6
 const glc = mol('C C C C C C ' + 'H '.repeat(12) + 'O O O O O O');
 const c13 = new Map([0, 1, 2, 3, 4, 5].map(i => [i, 13]));

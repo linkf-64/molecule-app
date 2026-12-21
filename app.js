@@ -30,18 +30,22 @@ function monoisotopicMass(atoms, isoMap, netCharge, isotopes, elements) {
 }
 
 // "Exact mass" value (Da, number) or null.
-// No isotope chosen: PubChem's value, corrected for the electron mass.
-// Isotopes chosen: computed from the atoms. If the computed unlabelled mass
+// PubChem's value is for the record as given, with its own isotope labels
+// (recordIso, for example ²H₂ in D₂O). Corrected for the electron mass.
+// Isotopes as in the record: PubChem's value.
+// Other isotopes: computed from the atoms. If the computed mass of the record
 // differs from PubChem's by more than 0.001 Da (for example missing atoms in
-// the model), PubChem's value + the isotope shift is used.
-function exactMassValue(pubchemExact, atoms, isoMap, netCharge, isotopes, elements) {
+// the model), PubChem's value + the isotope shift from the record is used.
+const sameIso = (x, y) => (x?.size || 0) === (y?.size || 0) && [...(x || [])].every(([i, A]) => y.get(i) === A);
+function exactMassValue(pubchemExact, atoms, isoMap, netCharge, isotopes, elements, recordIso) {
   const pc = parseFloat(pubchemExact);
   const pcCorr = Number.isFinite(pc) ? pc - (netCharge || 0) * ELECTRON_MASS_U : null;
-  if (!isoMap?.size) return pcCorr ?? monoisotopicMass(atoms, null, netCharge, isotopes, elements);
-  const lab = monoisotopicMass(atoms, isoMap, netCharge, isotopes, elements);
+  const rec = recordIso?.size ? recordIso : null;
+  if (sameIso(isoMap, rec)) return pcCorr ?? monoisotopicMass(atoms, rec, netCharge, isotopes, elements);
+  const lab = monoisotopicMass(atoms, isoMap?.size ? isoMap : null, netCharge, isotopes, elements);
   if (lab == null) return null;
-  const unl = monoisotopicMass(atoms, null, netCharge, isotopes, elements);
-  if (pcCorr != null && unl != null && Math.abs(unl - pcCorr) > 0.001) return pcCorr + (lab - unl);
+  const base = monoisotopicMass(atoms, rec, netCharge, isotopes, elements);
+  if (pcCorr != null && base != null && Math.abs(base - pcCorr) > 0.001) return pcCorr + (lab - base);
   return lab;
 }
 
@@ -502,10 +506,10 @@ function ionText() {
 // Monoisotopic mass: PubChem's value without chosen isotopes, else computed
 // from the atoms; both with the electron-mass correction for the net charge.
 function exactMassText(f) {
-  const exact = !state.iso.size && !netCharge();
+  const exact = isoMatchesRecord() && !netCharge();
   if (exact) return f.ExactMass ? `${f.ExactMass} Da` : null;
-  if (state.iso.size && !ISOTOPES) return null;
-  const m = exactMassValue(f.ExactMass, state.atoms, state.iso, netCharge(), ISOTOPES, ELEMENT_DATA);
+  if (!ISOTOPES) return null;
+  const m = exactMassValue(f.ExactMass, state.atoms, state.iso, netCharge(), ISOTOPES, ELEMENT_DATA, state.isoRecord);
   return m == null ? null : `${m.toFixed(6)} Da`;
 }
 
