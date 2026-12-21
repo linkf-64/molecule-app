@@ -22,6 +22,7 @@ const LEVEL_NOTE = {
 };
 
 let viewer = null, chains = [], protChains = [], entry = null, qinfo = null, ligands = [];
+let structures = null;
 let level = 'secondary', chainSel = null, id = null, job = 0, started = false, picked = null;
 
 // ---------- network ----------
@@ -33,7 +34,7 @@ async function gql(pdb) {
     polymer_entities{rcsb_polymer_entity{pdbx_description} entity_poly{pdbx_strand_id rcsb_entity_polymer_type}
       rcsb_entity_source_organism{scientific_name}}
     nonpolymer_entities{nonpolymer_comp{chem_comp{id name}}}
-    assemblies{rcsb_struct_symmetry{oligomeric_state stoichiometry kind}}}}`;
+    assemblies{rcsb_assembly_container_identifiers{assembly_id} rcsb_struct_symmetry{oligomeric_state stoichiometry kind}}}}`;
   const r = await fetch('https://data.rcsb.org/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
   if (!r.ok) throw new Error('RCSB data ' + r.status);
   return (await r.json()).data?.entry || null;
@@ -102,29 +103,85 @@ async function load(q) {
 }
 
 function show(pdb, cif, ent) {
-  id = pdb; entry = ent; picked = null;
+  id = pdb; entry = ent; picked = null; chainSel = null;
   if (!viewer) {
     viewer = $3Dmol.createViewer($('protViewer'), { backgroundColor: 'white', antialias: true });
     // On touch, hover would stick: use a tap (click) to show a residue there.
     viewer.setHoverDuration?.(80);
   }
+  const assemblyId = ent?.assemblies?.[0]?.rcsb_assembly_container_identifiers?.assembly_id;
+  structures = {
+    deposited: cif,
+    assemblyId: /^[1-9][0-9]*$/.test(assemblyId) ? assemblyId : '1',
+    assembly: null,
+    displayed: null,
+    phase: 'idle'
+  };
+  qinfo = P.quaternaryInfo(ent);
+  updateStructure(true);
+}
+
+function useStructure(cif) {
   viewer.clear();
   const model = viewer.addModel(cif, 'cif');
   const atoms = model.selectedAtoms({});
   chains = P.chainsFromAtoms(atoms);
   protChains = chains.filter(c => c.kind === 'protein');
-  qinfo = P.quaternaryInfo(ent);
-  const ligNames = new Map((ent?.nonpolymer_entities || []).map(n => [n.nonpolymer_comp?.chem_comp?.id, n.nonpolymer_comp?.chem_comp?.name]));
+  const ligNames = new Map((entry?.nonpolymer_entities || []).map(n => [n.nonpolymer_comp?.chem_comp?.id, n.nonpolymer_comp?.chem_comp?.name]));
   ligands = [...new Set(atoms.filter(a => a.hetflag && !P.ONE[a.resn] && !WATER.includes(a.resn)).map(a => a.resn))]
     .map(code => ({ code, name: ligNames.get(code) || code }));
-  chainSel = (protChains[0] || chains[0])?.chain ?? null;
+  if (!chains.some(c => c.chain === chainSel)) chainSel = (protChains[0] || chains[0])?.chain ?? null;
   viewer.setHoverable({}, true, (atom, v) => {
     if (!atom || atom.__label) return;
     atom.__label = v.addLabel(`${atom.resn} ${atom.resi} · chain ${atom.chain}`, labelStyle(atom));
   }, (atom, v) => { if (atom?.__label) { v.removeLabel(atom.__label); delete atom.__label; } });
   viewer.setClickable({}, true, atom => pickResidue(atom.chain, atom.resi, false));
-  apply(true);
+}
+
+function updateStructure(refit) {
+  if (!structures) return;
+  const showAssembly = level === 'quaternary' && structures.assembly;
+  const source = showAssembly || structures.deposited;
+  if (structures.displayed !== source) {
+    const previousChain = chainSel;
+    const previousPick = picked;
+    try {
+      picked = null;
+      useStructure(source);
+      if (!chains.length && showAssembly) throw new Error('No polymer chains in assembly');
+      structures.displayed = source;
+    } catch (error) {
+      if (!showAssembly) throw error;
+      structures.assembly = null;
+      structures.phase = 'error';
+      chainSel = previousChain;
+      picked = previousPick;
+      useStructure(structures.deposited);
+      structures.displayed = structures.deposited;
+    }
+    refit = true;
+  }
   renderInfo();
+  apply(refit);
+  if (level === 'quaternary' && structures.phase === 'idle') loadAssembly();
+}
+
+async function loadAssembly() {
+  const record = structures;
+  record.phase = 'loading';
+  renderLevelInfo();
+  try {
+    const response = await fetch(`https://files.rcsb.org/download/${id}-assembly${record.assemblyId}.cif`,
+      { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Assembly download failed');
+    const cif = await response.text();
+    if (!/^data_/m.test(cif)) throw new Error('Invalid mmCIF assembly');
+    record.assembly = cif;
+    record.phase = 'ready';
+  } catch {
+    record.phase = 'error';
+  }
+  if (structures === record && level === 'quaternary') updateStructure(true);
 }
 
 const labelStyle = atom => ({ position: { x: atom.x, y: atom.y, z: atom.z }, backgroundColor: '#ffffff', backgroundOpacity: 0.92,
@@ -303,12 +360,20 @@ function renderLevelInfo() {
       <div class="grad" aria-hidden="true"></div><p class="gradkey"><span>N-terminus</span><span>C-terminus</span></p>`;
     $('protChain')?.addEventListener('change', e => { chainSel = e.target.value; picked = null; apply(true); });
   } else {
+    const { assembly, assemblyId, phase } = structures;
+    const description = assembly
+      ? `The model shows RCSB biological assembly ${assemblyId}.`
+      : phase === 'loading'
+        ? 'The model shows the deposited structure while the assembly loads.'
+        : 'The model shows the deposited structure. The biological assembly is unavailable.';
     const parts = chains.map(c => `<li><span class="sw" style="--c:${chainColor(c.chain)}"></span>Chain ${esc(c.chain)} <small>${esc(sentence(qinfo?.chainEntity.get(c.chain)?.name) || (c.kind === 'nucleic' ? 'DNA/RNA' : 'Protein'))}</small></li>`).join('');
     box.innerHTML = `<h4>Complex</h4>
       ${qinfo?.state ? `<p>Biological assembly: <b>${esc(qinfo.state)}</b>.</p>` : ''}
-      ${chains.length < 2 ? '<p>This model has one chain, so it has no quaternary structure in this file.</p>' : ''}
+      ${assembly && chains.length < 2 ? '<p>This assembly has one polymer chain.</p>' : ''}
       <ul class="pkey chains">${parts}</ul>
-      <p class="hint">The model shows the chains as deposited (the asymmetric unit). The biological assembly can have more or fewer copies.</p>`;
+      <p class="hint" role="status">${description}</p>
+      ${phase === 'error' ? '<button type="button" id="protAssemblyRetry">Retry assembly</button>' : ''}`;
+    $('protAssemblyRetry')?.addEventListener('click', loadAssembly);
   }
 }
 
@@ -334,7 +399,7 @@ function setLevel(v) {
   level = v;
   document.querySelectorAll('[data-level]').forEach(b => b.classList.toggle('on', b.dataset.level === v));
   if (v === 'primary') picked = null;
-  apply(v === 'quaternary' || v === 'secondary');
+  updateStructure(v === 'quaternary' || v === 'secondary');
 }
 document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
 
@@ -346,6 +411,6 @@ window.protApp = {
     else if (viewer && level !== 'primary') requestAnimationFrame(() => { viewer.resize(); viewer.render(); });
   },
   load,
-  _state: () => ({ id, level, chainSel, chains: chains.map(c => [c.chain, c.kind, c.residues.length]), ss: P.ssSummary(protChains.flatMap(c => c.residues)) })
+  _state: () => ({ id, level, chainSel, assembly: structures?.phase, chains: chains.map(c => [c.chain, c.kind, c.residues.length]), ss: P.ssSummary(protChains.flatMap(c => c.residues)) })
 };
 }
