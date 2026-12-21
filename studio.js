@@ -532,6 +532,40 @@ renderer.domElement.addEventListener('pointercancel', () => { touchDown = null; 
 renderer.domElement.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hideTip(); });
 addEventListener('scroll', hideTip, { capture: true, passive: true });
 
+// CSS2D labels use a separate DOM layer. Paint the same visible labels
+// over the WebGL pixels before the PNG encoder reads the canvas.
+function drawPrintLabels(ctx) {
+  const layer = labels.domElement;
+  const origin = layer.getBoundingClientRect();
+  const elements = [...layer.querySelectorAll('.studio-label')];
+  elements.sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex));
+  for (const el of elements) {
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility !== 'visible') continue;
+    const rect = el.getBoundingClientRect();
+    const x = rect.left - origin.left, y = rect.top - origin.top;
+    if (!rect.width || !rect.height) continue;
+    ctx.save();
+    ctx.globalAlpha = Number(style.opacity);
+    ctx.beginPath();
+    ctx.roundRect(x, y, rect.width, rect.height, parseFloat(style.borderRadius) || 0);
+    ctx.fillStyle = style.backgroundColor;
+    ctx.fill();
+    const border = parseFloat(style.borderTopWidth);
+    if (border > 0) {
+      ctx.lineWidth = border;
+      ctx.strokeStyle = style.borderTopColor;
+      ctx.stroke();
+    }
+    ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+    ctx.fillStyle = style.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(el.textContent, x + rect.width / 2, y + rect.height / 2);
+    ctx.restore();
+  }
+}
+
 window.Studio = {
   setSurface,
   surfaceEnabled: () => surfaceOn,
@@ -569,7 +603,15 @@ window.Studio = {
       renderer.setClearAlpha(0);
       renderer.setDrawingBufferSize(w,h,scale);
       renderer.render(scene,camera);
-      return new Promise((resolve,reject) => renderer.domElement.toBlob(blob =>
+      labels.render(scene, camera);
+      const image = document.createElement('canvas');
+      image.width = renderer.domElement.width;
+      image.height = renderer.domElement.height;
+      const ctx = image.getContext('2d');
+      ctx.drawImage(renderer.domElement, 0, 0);
+      ctx.scale(scale, scale);
+      drawPrintLabels(ctx);
+      return new Promise((resolve, reject) => image.toBlob(blob =>
         blob ? resolve(blob) : reject(Error('Image export failed.')), 'image/png'));
     } finally {
       scene.background = bg;
