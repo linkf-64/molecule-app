@@ -161,6 +161,7 @@ function useStructure(cif, origin = 'deposited') {
   ligands = [...new Set(atoms.filter(a => a.hetflag && !P.ONE[a.resn] && !WATER.includes(a.resn)).map(a => a.resn))]
     .map(code => ({ code, name: ligNames.get(code) || code }));
   if (!chains.some(c => c.chain === chainSel)) chainSel = (protChains[0] || chains[0])?.chain ?? null;
+  if (origin === 'deposited' && structures) structures.depositedData = { chains, info: modelInfo };
   viewer.setHoverable({}, true, (atom, v) => {
     if (!atom || atom.__label) return;
     atom.__label = v.addLabel(`${atom.resn} ${atom.resi} · chain ${atom.chain}`, labelStyle(atom));
@@ -517,7 +518,10 @@ function contextForAI() {
 }
 function updatePair() {
   if (!pairOpen() || !id) return;
-  const first = summary(id, entry?.struct?.title, chains, modelInfo);
+  // Both columns use deposited coordinates, also when the main view shows an assembly.
+  const dep = structures?.depositedData;
+  if (!dep) return;
+  const first = summary(id, entry?.struct?.title, dep.chains, dep.info);
   $('pairLabel').textContent = 'Compare ' + id + ' with';
   const ready = Boolean(secondSummary);
   $('protView').classList.toggle('paired', ready);
@@ -543,7 +547,7 @@ function updatePair() {
   $('pairResults').innerHTML = `<table><caption>Structural differences</caption>
     <thead><tr><th>Feature</th><th>${esc(first.pdb)}</th><th>${esc(second.pdb)}</th><th>Change</th></tr></thead>
     <tbody>${body}</tbody></table>
-    <p>Change = ${esc(second.pdb)} minus ${esc(first.pdb)}. Percentages are of the observed residues in protein chains of each model. Deposited = deposited coordinates (asymmetric unit). — means the file does not give the number. pp = percentage points.</p>`;
+    <p>Change = ${esc(second.pdb)} minus ${esc(first.pdb)}. Percentages are of the observed residues in protein chains of each model. Both columns use deposited coordinates (asymmetric unit), also if the main view shows an assembly. — means the file does not give the number. pp = percentage points.</p>`;
   requestAnimationFrame(() => {
     if (!pairOpen() || !secondSummary) return;
     for (const pane of [viewer, secondViewer]) {
@@ -552,38 +556,52 @@ function updatePair() {
     }
   });
 }
+class PairError extends Error {}
+const PAIR_FAIL = 'Could not load this structure. Try again.';
+const within = (promise, ms) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+function clearSecond() {
+  secondSummary = null;
+  secondViewer?.clear();
+  secondViewer?.render();
+}
 async function compareProtein(q) {
   const run = ++pairJob;
   const status = $('pairStatus');
+  q = String(q || '').trim();
+  if (!q) { clearSecond(); status.textContent = 'Enter a protein name or PDB ID.'; updatePair(); return; }
   status.textContent = 'Loading comparison…';
   try {
-    const pdb = P.pdbId(q) || P.featured(q)?.id || (await search(q))[0]?.id;
+    let pdb = P.pdbId(q) || P.featured(q)?.id;
+    if (!pdb && /^[0-9][A-Za-z0-9]{0,2}$/.test(q)) throw new PairError('This is not a PDB ID. Use 4 characters, for example 4HHB.');
+    if (!pdb) pdb = (await within(search(q), 15000))[0]?.id;
     if (run !== pairJob) return;
-    if (!pdb) throw Error('No protein found. Try a PDB ID.');
+    if (!pdb) throw new PairError('No protein found. Try a PDB ID, for example 4HHB.');
     const [response, facts] = await Promise.all([
       fetch('https://files.rcsb.org/download/' + pdb + '.cif', {signal: AbortSignal.timeout(20000)}),
-      gql(pdb).catch(() => null)
+      within(gql(pdb), 8000).catch(() => null)
     ]);
-    if (!response.ok) throw Error('Could not load ' + pdb + '. Check the PDB ID.');
+    if (run !== pairJob) return;
+    if (response.status === 404) throw new PairError('PDB entry ' + pdb + ' does not exist.');
+    if (!response.ok) throw new PairError(PAIR_FAIL);
     const cif = await response.text();
     if (run !== pairJob) return;
-    $('secondProtein').hidden = false;
-    $('protView').classList.add('paired');
+    if (!/^data_/m.test(cif)) throw new PairError(PAIR_FAIL);
     secondViewer ??= steadyResize($3Dmol.createViewer($('secondViewer'), {backgroundColor:'white', antialias:true}), $('secondViewer'));
     secondViewer.clear();
     const model = secondViewer.addModel(cif, 'cif');
     const atoms = model.selectedAtoms({});
     const info = modelFacts(cif, atoms, 'deposited', null);
     const other = summary(pdb, facts?.struct?.title, P.chainsFromAtoms(atoms), info);
-    if (!other.proteinChains) throw Error('Select an entry with a protein chain.');
+    if (!other.proteinChains) throw new PairError(pdb + ' has no protein chain. Try another entry.');
     secondViewer.setStyle({}, secondaryStyle());
     secondViewer.setStyle(ligandSelection(), {stick:{radius:0.16, colorscheme:'grayCarbon'}});
     secondSummary = other;
     status.textContent = '';
   } catch (error) {
     if (run !== pairJob) return;
-    secondSummary = null;
-    status.textContent = error instanceof TypeError ? 'Could not load this structure. Try again.' : error.message;
+    clearSecond();
+    status.textContent = error instanceof PairError ? error.message
+      : error instanceof TypeError ? 'No connection to the RCSB PDB. Check the network and try again.' : PAIR_FAIL;
   }
   updatePair();
   window.dispatchEvent(new Event('chemicule-context'));
@@ -594,7 +612,7 @@ $('pairExamples').innerHTML = P.FEATURED.filter(f => f.id !== '1BNA').map(f =>
 $('pairForm').onsubmit = event => {
   event.preventDefault();
   const q = $('pairQ').value.trim();
-  if (q) compareProtein(q);
+  compareProtein(q);
 };
 pairToggle.disabled = true;
 pairToggle.onclick = () => {
