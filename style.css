@@ -209,6 +209,7 @@ a{color:var(--nitrogen)}
 .ptview{padding:22px 20px;max-width:1400px;margin:0 auto}
 .pthead{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
 .pthead h2{margin:0;font-family:var(--title-font);font-size:30px;line-height:1.05;font-weight:600;letter-spacing:-.015em}
+.pthead h2{flex:1 1 auto}
 .pthead .field{flex:0 1 320px}
 .pthead .field::after{background:var(--nitrogen)}
 #ptFind{flex:1;width:100%;min-height:42px;padding:0 14px;border:1px solid var(--rule);border-radius:var(--r);background:var(--paper);font-size:15px}
@@ -350,3 +351,47 @@ dd.long .showall:hover{text-decoration:underline}
 html[data-theme=cryo]:root,:root{--hint-ink:#5a738d}
 /* Windows high contrast: keep a visible ring. */
 @media (forced-colors:active){:focus-visible{outline:2px solid Highlight}}
+
+/* ---- swarm3/periodic ---- */
+/* Grid: 18 columns scale with the box width (container units). */
+.scroll{container-type:inline-size}
+.ptgrid{grid-template-columns:repeat(18,minmax(0,1fr));gap:2px;min-width:0}
+.el{padding:1px;overflow:hidden;justify-content:flex-start;gap:0}
+.el .z{position:static;align-self:flex-start;margin:1px 0 0 3px;font:clamp(7px,1.15cqw,10px) var(--mono);line-height:1}
+.el b{font-size:clamp(11px,2.4cqw,18px);line-height:1.1;margin-top:auto}
+.el .wt{margin-bottom:auto}
+.el .nm{margin-top:0}
+.el .n{top:1px;right:1px;font-size:clamp(7px,1cqw,10px);padding:0 2px;line-height:1.3}
+.el .nm,.el .wt{display:none}
+@container (min-width:1000px){
+  .el .z{margin:1px 0 0 3px}
+  .el b{margin-top:auto}
+  .el .nm,.el .wt{display:block}
+  .el .nm{font-size:clamp(7px,.95cqw,9px)}
+  .el .wt{font-size:clamp(7px,.95cqw,9px);margin-bottom:0}
+}
+@container (max-width:999px){ .el .n{display:none} }
+.fmark{font-size:clamp(7px,1.1cqw,11px);overflow:hidden}
+.scrollhint{display:none;margin:6px 0 0;font-size:12px;color:var(--muted)}
+.ptcard h3 .predtag{white-space:nowrap}
+.ptcard .src-note{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:2px}
+#ptCard dl{grid-template-columns:9em minmax(0,1fr)}
+#ptCard dt{overflow-wrap:normal;hyphens:none}
+
+/* Below 600 px: the grid keeps a fixed size and scrolls inside its box. */
+@media(max-width:599px){
+  .ptgrid{min-width:580px}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .scroll.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+  .scroll.less:not(.more){-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 20px),transparent)}
+  .scroll.more.less{-webkit-mask-image:linear-gradient(to right,transparent,#000 20px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,#000 20px,#000 calc(100% - 36px),transparent)}
+  .scrollhint{display:block}
+  .el .z{font-size:7px}
+  .el b{font-size:12px}
+  /* Colour key: two compact rows that scroll sideways. */
+  .ptkey{display:grid;grid-template-rows:repeat(2,32px);grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;scrollbar-width:none;margin:10px 0}
+  .ptkey::-webkit-scrollbar{display:none}
+  .key{min-height:32px;white-space:nowrap}
+  .pthead{gap:8px 12px}
+  .pthead .field{flex:1 1 100%}
+}
