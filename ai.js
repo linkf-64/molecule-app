@@ -316,7 +316,9 @@ function answerParts(text) {
 function installAskPanel() {
   const view = document.querySelector?.('.brand');
   if (!view) return;
+  // The local server adds this meta tag. Static hosting has none, so Ask AI stays offline there.
   const mode = document.querySelector('meta[name="ask-ai"]')?.content;
+  const isStatic = !mode;
   const byId = id => document.getElementById(id);
   view.insertAdjacentHTML('afterend', `
     <button type="button" id="aiAsk" aria-controls="aiPanel" aria-expanded="false">
@@ -330,6 +332,7 @@ function installAskPanel() {
         <button id="aiClose" type="button" aria-label="Close Ask AI">×</button>
       </div>
       <p id="aiHint"></p>
+      <p id="aiStatic" hidden>Ask AI works in the local version of Chemicule, with your own ChatGPT sign-in. <a href="https://github.com/linkf-64/molecule-app#ask-ai-with-chatgpt" target="_blank" rel="noopener">How to set it up</a></p>
       <button id="aiLogin" type="button" hidden>Sign in with ChatGPT</button>
       <a id="aiSignInLink" target="_blank" rel="noopener noreferrer" hidden>Open ChatGPT sign-in</a>
       <button id="aiLogout" type="button" hidden>Sign out</button>
@@ -425,9 +428,12 @@ function installAskPanel() {
     question.setAttribute('aria-label', 'Question about this ' + subject);
     panel.querySelector('strong').textContent = 'Ask AI · ' + (tab === 'table' ? 'Periodic table' : tab === 'protein' ? 'Proteins' : 'Molecule');
     panel.classList.toggle('auth', !connected);
-    byId('aiForm').hidden = !connected;
+    byId('aiStatic').hidden = !isStatic;
+    byId('aiHint').hidden = isStatic;
+    byId('aiForm').hidden = !connected || isStatic;
     login.hidden = connected || mode !== 'chat';
     logout.hidden = !connected || mode !== 'chat';
+    if (isStatic) return;
     if (!connected) {
       byId('aiHint').textContent = mode === 'chat'
         ? 'OpenAI receives your question and the displayed ' + subject + ' facts when you ask.'
@@ -444,7 +450,7 @@ function installAskPanel() {
     refresh();
     panel.hidden = !open;
     trigger.setAttribute('aria-expanded', String(open));
-    (open ? (connected ? question : login.hidden ? byId('aiClose') : login) : trigger).focus({preventScroll: true});
+    (open ? (connected && !isStatic ? question : login.hidden ? byId('aiClose') : login) : trigger).focus({preventScroll: true});
     if (open) panel.scrollIntoView({block: 'nearest'});
   }
   function cancel() {
