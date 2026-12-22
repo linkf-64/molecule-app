@@ -216,5 +216,8 @@
     return out;
   }
 
-  root.ProteinCore = { ONE, AA_NAME, CLASS_NAME, FEATURED, pdbId, featured, cifTable, applyAnnotations, proteinSequence, sequenceGap, chainsFromAtoms, ssSummary, composition, aaClass, quaternaryInfo, seqLines };
+  // RCSB titles can have odd casing ("... dodecamer. conformation"): capitalise after ". ".
+  const capAfterPeriod = t => String(t ?? '').replace(/([.!?]\s+)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+
+  root.ProteinCore = { capAfterPeriod, ONE, AA_NAME, CLASS_NAME, FEATURED, pdbId, featured, cifTable, applyAnnotations, proteinSequence, sequenceGap, chainsFromAtoms, ssSummary, composition, aaClass, quaternaryInfo, seqLines };
 })(typeof window !== 'undefined' ? window : globalThis);
