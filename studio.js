@@ -216,6 +216,41 @@ function ringInward(bd, pos, aroNb) {
 
 let current = null, atomMeshes = [], fitted = '', dirty = true;
 
+// Principal axes of the atom cloud as an orthonormal frame [long, middle, thin],
+// or null when the molecule is not clearly elongated (extent along the long axis
+// at least 2.2 × the extent along the middle axis). Small molecules keep their view.
+function elongatedFrame(pts) {
+  if (pts.length < 12) return null;
+  const c = new THREE.Vector3();
+  pts.forEach(p => c.add(p));
+  c.multiplyScalar(1 / pts.length);
+  const m = [0, 0, 0, 0, 0, 0];   // xx xy xz yy yz zz
+  for (const p of pts) {
+    const x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
+    m[0] += x * x; m[1] += x * y; m[2] += x * z; m[3] += y * y; m[4] += y * z; m[5] += z * z;
+  }
+  const mul = v => new THREE.Vector3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[1] * v.x + m[3] * v.y + m[4] * v.z, m[2] * v.x + m[4] * v.y + m[5] * v.z);
+  const power = (skip) => {
+    let v = new THREE.Vector3(0.577, 0.5, 0.64).normalize();
+    for (let i = 0; i < 60; i++) {
+      let w = mul(v);
+      if (skip) w.addScaledVector(skip, -w.dot(skip));
+      if (w.lengthSq() < 1e-12) break;
+      v = w.normalize();
+    }
+    return v;
+  };
+  const e1 = power(null);
+  const e2 = power(e1);
+  e2.addScaledVector(e1, -e2.dot(e1)).normalize();
+  const e3 = new THREE.Vector3().crossVectors(e1, e2).normalize();
+  const range = e => { let lo = Infinity, hi = -Infinity; for (const p of pts) { const d = p.dot(e); lo = Math.min(lo, d); hi = Math.max(hi, d); } return hi - lo; };
+  if (range(e1) < 2.2 * range(e2)) return null;
+  // Same handedness every time, so the molecule is not mirrored.
+  return [e1, e2, e3];
+}
+
+
 let surfaceOn = false, surface = null;
 const surfaceStatus = document.createElement('span');
 surfaceStatus.setAttribute('role', 'status');
@@ -425,40 +460,6 @@ function draw(s, preserveView = false) {
   // After a manual change, keep the user's view (M4 QA: Na⁺ clipped on Glass).
   else if (!preserveView && grew && !userMoved) fit(radius, { keepDirection: true });
   dirty = true;
-}
-
-// Principal axes of the atom cloud as an orthonormal frame [long, middle, thin],
-// or null when the molecule is not clearly elongated (extent along the long axis
-// at least 2.2 × the extent along the middle axis). Small molecules keep their view.
-function elongatedFrame(pts) {
-  if (pts.length < 12) return null;
-  const c = new THREE.Vector3();
-  pts.forEach(p => c.add(p));
-  c.multiplyScalar(1 / pts.length);
-  const m = [0, 0, 0, 0, 0, 0];   // xx xy xz yy yz zz
-  for (const p of pts) {
-    const x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
-    m[0] += x * x; m[1] += x * y; m[2] += x * z; m[3] += y * y; m[4] += y * z; m[5] += z * z;
-  }
-  const mul = v => new THREE.Vector3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[1] * v.x + m[3] * v.y + m[4] * v.z, m[2] * v.x + m[4] * v.y + m[5] * v.z);
-  const power = (skip) => {
-    let v = new THREE.Vector3(0.577, 0.5, 0.64).normalize();
-    for (let i = 0; i < 60; i++) {
-      let w = mul(v);
-      if (skip) w.addScaledVector(skip, -w.dot(skip));
-      if (w.lengthSq() < 1e-12) break;
-      v = w.normalize();
-    }
-    return v;
-  };
-  const e1 = power(null);
-  const e2 = power(e1);
-  e2.addScaledVector(e1, -e2.dot(e1)).normalize();
-  const e3 = new THREE.Vector3().crossVectors(e1, e2).normalize();
-  const range = e => { let lo = Infinity, hi = -Infinity; for (const p of pts) { const d = p.dot(e); lo = Math.min(lo, d); hi = Math.max(hi, d); } return hi - lo; };
-  if (range(e1) < 2.2 * range(e2)) return null;
-  // Same handedness every time, so the molecule is not mirrored.
-  return [e1, e2, e3];
 }
 
 let lastRadius = 5, userMoved = false, fitPts = [];
