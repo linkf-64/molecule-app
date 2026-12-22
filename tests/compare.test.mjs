@@ -5,7 +5,7 @@ import fs from 'node:fs';
 
 const src = fs.readFileSync(new URL('../compare-core.js', import.meta.url), 'utf8');
 const core = await import('data:text/javascript,' + encodeURIComponent(src));
-const { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName } = core;
+const { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName, formulaText, pubchemFormulaText, parseMolExtras } = core;
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
 // V2000: formaldehyde, H2C=O, with lower-case element in one row and a $$$$ trailer.
@@ -90,3 +90,19 @@ assert.notEqual(captionName({}), '—');
 assert.ok(captionName({}).length > 0);
 
 console.log('Compare helpers: molfile V2000/V3000 parse, fit sphere and distance, bond offsets, Hill formula, linked view passed');
+
+// Footer formulas: subscripts, charge and isotopes, as in the main panel.
+assert.equal(pubchemFormulaText('C8H10N4O2'), 'C₈H₁₀N₄O₂');
+assert.equal(pubchemFormulaText('CO3-2'), 'CO₃²⁻');
+assert.equal(pubchemFormulaText('NH4+'), 'NH₄⁺');
+assert.equal(formulaText([{ elem: 'O' }, { elem: 'H' }, { elem: 'H' }]), 'H₂O');
+assert.equal(formulaText([{ elem: 'O' }, { elem: 'H' }, { elem: 'H' }], new Map([[1, 2], [2, 2]])), '²H₂O');
+assert.equal(formulaText([{ elem: 'N' }, { elem: 'H' }, { elem: 'H' }, { elem: 'H' }, { elem: 'H' }], new Map(), 1), 'H₄N⁺');
+const d2o = ['d2o', '', '', '  3  2  0  0  0  0  0  0  0  0999 V2000',
+  '    0.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0',
+  '    0.9000    0.0000    0.0000 H   0  0  0  0  0  0  0  0  0  0  0  0',
+  '   -0.2400    0.9000    0.0000 H   0  0  0  0  0  0  0  0  0  0  0  0',
+  '  1  2  1  0', '  1  3  1  0', 'M  ISO  2   2   2   3   2', 'M  END'].join('\n');
+const ex = parseMolExtras(d2o);
+assert.equal(ex.iso.get(1), 2);
+assert.equal(formulaText(parseMolfile(d2o).atoms, ex.iso, ex.charge), '²H₂O');

@@ -330,3 +330,9 @@ html[data-vt-kind=view]::view-transition-old(*),html[data-vt-kind=view]::view-tr
   .tools .seg[data-radio] button:nth-of-type(4){grid-column:span 5}
   .tools .seg[data-radio] button:nth-of-type(5){grid-column:span 4}
 }
+
+/* ---- swarm3/compare-studio ---- */
+/* The "made in your browser" note: 1–2 lines on phones, clear of the zoom column. */
+@media (max-width:520px){
+  [data-theme=cryo] .view3d .status{max-width:calc(100% - 74px);padding:4px 8px;font-size:11px;line-height:1.3;letter-spacing:-.02em}
+}
