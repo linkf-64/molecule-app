@@ -6,7 +6,7 @@
 // fetchStructure, fetchFacts (resolve.js), molApp (app.js).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName, formulaText, pubchemFormulaText, parseMolExtras } from './compare-core.js?v=2';
+import { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName, formulaText, pubchemFormulaText, parseMolExtras } from './compare-core.js?v=3';
 
 const FOV = 35;
 const VDW = { H: 1.2, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98 };
