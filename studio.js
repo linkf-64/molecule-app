@@ -216,6 +216,41 @@ function ringInward(bd, pos, aroNb) {
 
 let current = null, atomMeshes = [], fitted = '', dirty = true;
 
+// Principal axes of the atom cloud as an orthonormal frame [long, middle, thin],
+// or null when the molecule is not clearly elongated (extent along the long axis
+// at least 2.2 × the extent along the middle axis). Small molecules keep their view.
+function elongatedFrame(pts) {
+  if (pts.length < 12) return null;
+  const c = new THREE.Vector3();
+  pts.forEach(p => c.add(p));
+  c.multiplyScalar(1 / pts.length);
+  const m = [0, 0, 0, 0, 0, 0];   // xx xy xz yy yz zz
+  for (const p of pts) {
+    const x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
+    m[0] += x * x; m[1] += x * y; m[2] += x * z; m[3] += y * y; m[4] += y * z; m[5] += z * z;
+  }
+  const mul = v => new THREE.Vector3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[1] * v.x + m[3] * v.y + m[4] * v.z, m[2] * v.x + m[4] * v.y + m[5] * v.z);
+  const power = (skip) => {
+    let v = new THREE.Vector3(0.577, 0.5, 0.64).normalize();
+    for (let i = 0; i < 60; i++) {
+      let w = mul(v);
+      if (skip) w.addScaledVector(skip, -w.dot(skip));
+      if (w.lengthSq() < 1e-12) break;
+      v = w.normalize();
+    }
+    return v;
+  };
+  const e1 = power(null);
+  const e2 = power(e1);
+  e2.addScaledVector(e1, -e2.dot(e1)).normalize();
+  const e3 = new THREE.Vector3().crossVectors(e1, e2).normalize();
+  const range = e => { let lo = Infinity, hi = -Infinity; for (const p of pts) { const d = p.dot(e); lo = Math.min(lo, d); hi = Math.max(hi, d); } return hi - lo; };
+  if (range(e1) < 2.2 * range(e2)) return null;
+  // Same handedness every time, so the molecule is not mirrored.
+  return [e1, e2, e3];
+}
+
+
 let surfaceOn = false, surface = null;
 const surfaceStatus = document.createElement('span');
 surfaceStatus.setAttribute('role', 'status');
@@ -243,6 +278,10 @@ function draw(s, preserveView = false) {
   clearGroup();
   const st = STYLE[s.style] ?? STYLE.ballstick;
   const pos = new Map(s.atoms.map(a => [a.index, new THREE.Vector3(a.x, a.y, a.z)]));
+  // Long molecules (peptides, chains): turn them so the long axis lies along the
+  // screen's horizontal and the thinnest direction faces the camera.
+  const longAxes = elongatedFrame([...pos.values()]);
+  if (longAxes) for (const v of pos.values()) v.set(v.dot(longAxes[0]), v.dot(longAxes[1]), v.dot(longAxes[2]));
   const visible = a => s.hydrogens || a.elem !== 'H';
   const hl = s.hl;
 
@@ -273,7 +312,7 @@ function draw(s, preserveView = false) {
   for (const a of s.atoms) {
     if (!visible(a)) continue;
     const dim = !!hl && !hl.atomColor.has(a.index);
-    const color = dim ? s.dimAtom : s.colorOf(a.elem);
+    const color = dim ? (s.dimColorOf ? s.dimColorOf(a.elem) : s.dimAtom) : s.colorOf(a.elem);
     const r = st.atom(a.elem) * (s.style === 'ballstick' && a.elem === 'H' ? 0.85 : 1);
     const m = new THREE.Mesh(SPHERE, st.glass ? glassMat(color, dim) : atomMat(color, dim));
     m.position.copy(pos.get(a.index));
@@ -386,7 +425,10 @@ function draw(s, preserveView = false) {
   let floorY = -size.y / 2 - Math.min(2.5, 0.6 + radius * 0.08);
   if (surfaceOn) for (const p of fitPts) floorY = Math.min(floorY, p.y - p.r - 0.05);
   floor.position.set(0, floorY, 0);
-  floor.scale.set(size.x * 1.25 + 3, size.z * 1.25 + 3, 1);
+  // Footprint of the molecule (atom surfaces), so the glow matches it.
+  let fx = 0, fz = 0;
+  for (const p of fitPts) { fx = Math.max(fx, Math.abs(p.x) + p.r); fz = Math.max(fz, Math.abs(p.z) + p.r); }
+  floor.scale.set(Math.min(size.x * 1.25 + 3, fx * 2.3 + 1), Math.min(size.z * 1.25 + 3, fz * 2.3 + 1), 1);
   key.position.set(radius * 1.2, radius * 3, radius * 1.6);
   rim.position.set(-radius * 2, radius, -radius * 2.5);
   const sc = key.shadow.camera;
@@ -409,7 +451,7 @@ function draw(s, preserveView = false) {
     // First view of a new molecule: the direction with the fewest overlapping
     // symbols (WORK LIST #3, citric acid). Reset view goes back to it.
     homeDir = DEFAULT_DIR.clone();
-    const vd = globalThis.viewDirection?.(s.atoms.filter(visible).map(a => pos.get(a.index).clone().sub(center)), DEFAULT_DIR.toArray());
+    const vd = longAxes ? null : globalThis.viewDirection?.(s.atoms.filter(visible).map(a => pos.get(a.index).clone().sub(center)), DEFAULT_DIR.toArray());
     if (vd) homeDir.fromArray(vd.dir).normalize();
     fit(radius);
   }
