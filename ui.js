@@ -221,3 +221,32 @@ if (table && grid) {
     }).observe(body, { attributes: true, attributeFilter: ['class'] });
   }
 }
+
+// ---------- 7. Keyboard and screen reader help ----------
+{
+  // Canvases (3Dmol, Three.js) get a name from the box that holds them.
+  const label = box => box.querySelectorAll('canvas').forEach(c => {
+    if (c.getAttribute('aria-label')) return;
+    c.setAttribute('role', 'img');
+    c.setAttribute('aria-label', box.getAttribute('aria-label') || 'Molecule view');
+  });
+  ['viewer', 'studio', 'protViewer', 'secondViewer'].forEach(id => {
+    const box = document.getElementById(id);
+    if (!box) return;
+    label(box);
+    new MutationObserver(() => label(box)).observe(box, { childList: true, subtree: true });
+  });
+  // Escape closes the protein comparison form and returns focus to its button.
+  const pair = document.getElementById('proteinPair'), toggle = document.getElementById('proteinCompare');
+  if (pair && toggle) document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || pair.hidden || !(pair.contains(document.activeElement) || document.activeElement === toggle)) return;
+    toggle.click();
+    toggle.focus();
+  });
+  // Escape closes the Ask AI panel from inside it and returns focus to its button.
+  document.addEventListener('keydown', e => {
+    const panel = document.getElementById('aiPanel'), ask = document.getElementById('aiAsk');
+    if (e.key !== 'Escape' || !panel || panel.hidden || !panel.contains(document.activeElement)) return;
+    setTimeout(() => { if (panel.hidden) ask?.focus(); });
+  });
+}

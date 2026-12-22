@@ -344,3 +344,9 @@ dd.long .showall:hover{text-decoration:underline}
   .sview button{flex:none;padding:0 7px;font-size:13px;white-space:nowrap}
   .gearbody{right:12px}
 }
+
+/* ---- swarm/a11y ---- */
+/* Hint text: #6c869f was 3.8:1 on white. This value is 4.9:1 and keeps the cool grey-blue look. */
+html[data-theme=cryo]:root,:root{--hint-ink:#5a738d}
+/* Windows high contrast: keep a visible ring. */
+@media (forced-colors:active){:focus-visible{outline:2px solid Highlight}}
