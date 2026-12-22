@@ -69,8 +69,8 @@ function renderCard() {
     ['Group / period', `${e.group ?? '—'} / ${e.period}`],
     ['Block', e.block + '-block'],
     ['Electron config.', e.config.replace(/([spdf])(\d+)/g, '$1<sup>$2</sup>')],
-    ['Electronegativity', e.electronegativity ?? '—'],
-    ['Covalent radius', e.covalentRadius != null ? `<span title="Single-bond covalent radius, Pyykkö &amp; Atsumi 2009, Chem. Eur. J. 15, 186–197 (doi:10.1002/chem.200800987)">${e.covalentRadius} pm</span> <small style="color:var(--muted)">(Pyykkö &amp; Atsumi 2009)</small>` : '—'],
+    ['Electronegativity (Pauling)', e.electronegativity ?? '—'],
+    ['Covalent radius (single bond)', e.covalentRadius != null ? `<span title="Single-bond covalent radius in picometres (pm), Pyykkö &amp; Atsumi 2009, Chem. Eur. J. 15, 186–197 (doi:10.1002/chem.200800987). This is not a van der Waals radius, which is larger.">${e.covalentRadius} pm</span>${e.predicted ? ' <em title="Superheavy element: no measured bond lengths, so the radius is an estimate.">(estimate)</em>' : ''} <small style="color:var(--muted)">(Pyykkö &amp; Atsumi 2009; not van der Waals)</small>` : '—'],
     ['State at 20 °C', cap(e.state)],
     ['CPK colour', `<span class="dot sm" style="background:${cpk}"></span>${cpk}`]
   ];
