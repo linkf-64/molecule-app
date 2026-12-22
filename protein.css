@@ -160,3 +160,13 @@ html[data-vt-kind=level] .protmain{view-transition-name:stage-view}
   .protview.enter *,.protseq .r.pk{animation:none!important}
   .protex button:hover,.protseq .r:hover{transform:none}
 }
+
+/* ---- swarm/layout ---- */
+/* Levels: four equal tabs on one row; a clean 2 x 2 grid on narrow phones. */
+.protlevels{flex-wrap:nowrap}
+@media (max-width:600px){
+  .protlevels button{flex:1 1 0;padding:0 4px;white-space:nowrap}
+}
+@media (max-width:520px){
+  .protlevels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
