@@ -251,14 +251,15 @@ function apply(pr) {
   const cur = m.current();
   const r = pr.r || DEFAULTS.r, style = pr.style || DEFAULTS.style, view = pr.view || DEFAULTS.view;
   if (cur.renderer !== r) m.setRenderer(r);
-  if (cur.style !== style) m.setStyle(style);
+  // Highlight first: a bond highlight switches Space-filling to Ball and stick.
+  if ((pr.hl || '') !== cur.hl) m.highlight(pr.hl || '');
+  if (m.current().style !== style) m.setStyle(style);
   if (pr.iso) {
     const want = new Map(pr.iso);
     const valid = new Set(cur.atoms.map(a => a.index));
     for (const i of m.current().iso.keys()) if (!want.has(i)) m.setIsotopeAt(i, null);
     for (const [i, A] of want) if (valid.has(i) && m.current().iso.get(i) !== A) m.setIsotopeAt(i, A);
   }
-  if ((pr.hl || '') !== cur.hl) m.highlight(pr.hl || '');
   if (m.current().sview !== view) m.setSview(view);
 }
 
@@ -490,6 +491,8 @@ async function exportPng(transparent = false) {
   if (!c?.loaded) return status('Load a molecule first.', true);
   try {
     const flat = c.sview !== '3d';
+    const note = document.querySelector('#flat .msg')?.textContent.trim();
+    if (flat && !document.querySelector('#flat .sheet') && note) throw new Error('there is no drawing to save. ' + note);
     if (flat && !document.querySelector('#flat .sheet')) throw new Error(c.local
       ? 'this file has no 2D drawing, so there is no 2D view to save. Switch to 3D to save a PNG of the model.'
       : 'the 2D view is not ready yet. Try again in a moment.');
