@@ -394,6 +394,7 @@ html[data-theme=cryo]:root,:root{--hint-ink:#5a738d}
   .key{min-height:32px;white-space:nowrap}
   .pthead{gap:8px 12px}
   .pthead .field{flex:1 1 100%}
+}
 
 /* ---- swarm3/header-ui ---- */
 /* Isotope picker: symbol on the first line, the full-width select below it, so the text is not clipped. */
