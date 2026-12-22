@@ -10,19 +10,19 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const SS_COL = { h: '#d6336c', s: '#f08c00', c: '#a9bccf' };
-const SS_NAME = { h: 'Helix', s: 'β-strand', c: 'Coil and turns' };
+const SS_NAME = { h: 'α-helix', s: 'β-strand', c: 'Other (coil and turns)' };
 const CLASS_COL = { np: '#f3cf55', polar: '#7fd6a1', acid: '#f07b7b', base: '#6fb0f7', na: '#c3a2f7', x: '#cdd8e3' };
 const CHAIN_COLS = ['#1466b0', '#ff7a1a', '#2f9e44', '#ae3ec9', '#e03131', '#0c8599', '#e8a400', '#5c7cfa', '#d6336c', '#74b816'];
 const WATER = ['HOH', 'WAT', 'DOD', 'H2O'];
 const LEVEL_NOTE = {
-  primary: '<b>Primary structure</b>: the order of amino acids in each chain, from the N-terminus to the C-terminus. Peptide bonds join them.',
-  secondary: '<b>Secondary structure</b>: local folds that hydrogen bonds in the backbone hold in place. <span class="sw" style="--c:#d6336c"></span>Helices, <span class="sw" style="--c:#f08c00"></span>β-strands, <span class="sw" style="--c:#a9bccf"></span>coil and turns.',
-  tertiary: '<b>Tertiary structure</b>: the complete 3D fold of one chain. The colour runs from blue at the N-terminus to red at the C-terminus.',
-  quaternary: '<b>Quaternary structure</b>: how separate chains fit together into one complex. Each chain has its own colour.'
+  primary: '<b>Primary structure</b>: the amino acid sequence of each polypeptide chain, from the N-terminus to the C-terminus. Peptide bonds join the amino acids.',
+  secondary: '<b>Secondary structure</b>: local backbone structure that hydrogen bonds hold in place. <span class="sw" style="--c:#d6336c"></span>α-helices, <span class="sw" style="--c:#f08c00"></span>β-strands (they pair into β-sheets) and <span class="sw" style="--c:#a9bccf"></span>other regions (coil and turns).',
+  tertiary: '<b>Tertiary structure</b>: the 3D fold of one polypeptide chain. The colour runs from blue at the N-terminus to red at the C-terminus.',
+  quaternary: '<b>Quaternary structure</b>: how several polypeptide chains (subunits) fit together in one complex. Each chain has its own colour.'
 };
 
 let viewer = null, chains = [], protChains = [], entry = null, qinfo = null, ligands = [];
-let structures = null;
+let structures = null, modelInfo = null;
 let level = 'secondary', chainSel = null, id = null, job = 0, started = false, picked = null;
 
 // ---------- network ----------
@@ -142,11 +142,19 @@ function show(pdb, cif, ent) {
   updateStructure(true);
 }
 
-function useStructure(cif) {
+// Where a model comes from: the deposited coordinates (asymmetric unit) or biological assembly N.
+const originText = (origin, assemblyId) => origin === 'assembly' ? `RCSB biological assembly ${assemblyId}` : 'Deposited coordinates (asymmetric unit)';
+// Facts about one mmCIF file: its origin, sheet count (null if the file gives no ranges) and sequence length.
+const modelFacts = (cif, atoms, origin, assemblyId) => {
+  const annotation = P.applyAnnotations(cif, atoms);
+  return { origin, assemblyId, sheets: annotation ? annotation.sheets : null, annotated: Boolean(annotation), seq: P.proteinSequence(cif) };
+};
+
+function useStructure(cif, origin = 'deposited') {
   viewer.clear();
   const model = viewer.addModel(cif, 'cif');
   const atoms = model.selectedAtoms({});
-  P.applyAnnotations(cif, atoms);
+  modelInfo = modelFacts(cif, atoms, origin, structures.assemblyId);
   chains = P.chainsFromAtoms(atoms);
   protChains = chains.filter(c => c.kind === 'protein');
   const ligNames = new Map((entry?.nonpolymer_entities || []).map(n => [n.nonpolymer_comp?.chem_comp?.id, n.nonpolymer_comp?.chem_comp?.name]));
@@ -169,7 +177,7 @@ function updateStructure(refit) {
     const previousPick = picked;
     try {
       picked = null;
-      useStructure(source);
+      useStructure(source, showAssembly ? 'assembly' : 'deposited');
       if (!chains.length && showAssembly) throw new Error('No polymer chains in assembly');
       structures.displayed = source;
     } catch (error) {
@@ -178,7 +186,7 @@ function updateStructure(refit) {
       structures.phase = 'error';
       chainSel = previousChain;
       picked = previousPick;
-      useStructure(structures.deposited);
+      useStructure(structures.deposited, 'deposited');
       structures.displayed = structures.deposited;
     }
     refit = true;
@@ -342,6 +350,7 @@ function renderInfo() {
     ['Method', entry?.exptl?.map(x => sentence(x.method)).join(', ')],
     ['Resolution', inf.resolution_combined?.length ? `${inf.resolution_combined[0]} Å` : null],
     ['Organism', organisms.join(', ')],
+    ['Model', originText(modelInfo?.origin, modelInfo?.assemblyId)],
     ['Chains', `${chains.length} (${protChains.length} protein${chains.length - protChains.length ? `, ${chains.length - protChains.length} DNA/RNA` : ''})`],
     ['Residues in model', String(nRes)],
     ['Molecular weight', inf.molecular_weight ? `${inf.molecular_weight} kDa` : null],
@@ -364,6 +373,17 @@ function bar(parts) {
     <ul class="pkey">${parts.map(p => `<li><span class="sw" style="--c:${p.c}"></span>${esc(p.label)} <b>${Math.round(p.n / total * 100)} %</b></li>`).join('')}</ul>`;
 }
 
+// "Percentages are of 574 observed residues in protein chains. 0 of 574 sequence residues are missing from the model."
+function denominator(info, observed, chainCount) {
+  const gap = P.sequenceGap(observed, chainCount, info?.seq);
+  let t = `Percentages are of ${observed} observed residues in protein chains.`;
+  if (gap) {
+    t += ` ${gap.missing} of ${gap.sequence} sequence residues ${gap.missing === 1 ? 'is' : 'are'} missing from the model.`;
+    if (gap.nonstandard) t += ` ${gap.nonstandard} non-standard residue${gap.nonstandard === 1 ? ' is' : 's are'} not counted.`;
+  }
+  return t;
+}
+
 function renderLevelInfo() {
   const box = $('protLevelInfo');
   if (!box || !chains.length) return;
@@ -379,10 +399,11 @@ function renderLevelInfo() {
   } else if (level === 'secondary') {
     const s = P.ssSummary(all);
     const per = protChains.map(c => P.ssSummary(c.residues));
+    if (!all.length) { box.innerHTML = '<h4>Secondary structure</h4><p>No protein chains in this entry.</p>'; return; }
     box.innerHTML = `<h4>Secondary structure</h4>${bar([
       { label: SS_NAME.h, n: s.helixPct, c: SS_COL.h }, { label: SS_NAME.s, n: s.strandPct, c: SS_COL.s }, { label: SS_NAME.c, n: s.coilPct, c: SS_COL.c }])}
-      <p>${per.reduce((n, x) => n + x.helices, 0)} helices and ${per.reduce((n, x) => n + x.strands, 0)} β-strands in ${protChains.length} protein chain${protChains.length === 1 ? '' : 's'}.</p>
-      <p class="hint">Percentages use observed protein residues. Chemicule uses file annotations when available and model estimates otherwise.</p>`;
+      <p>${per.reduce((n, x) => n + x.helices, 0)} α-helices and ${per.reduce((n, x) => n + x.strands, 0)} β-strands${modelInfo?.sheets == null || !per.some(x => x.strands) ? '' : ` (in ${modelInfo.sheets} β-sheet${modelInfo.sheets === 1 ? '' : 's'})`} in ${protChains.length} protein chain${protChains.length === 1 ? '' : 's'}.</p>
+      <p class="hint">${esc(originText(modelInfo?.origin, modelInfo?.assemblyId))}. ${esc(denominator(modelInfo, all.length, protChains.length))} ${modelInfo?.sheets == null ? 'The file gives no sheet list, so β-sheets are not counted. ' : ''}${modelInfo?.annotated ? 'Secondary structure comes from the file.' : 'Secondary structure is a 3Dmol estimate.'}</p>`;
   } else if (level === 'tertiary') {
     const c = chains.find(x => x.chain === chainSel);
     const ent = qinfo?.chainEntity.get(chainSel);
@@ -390,18 +411,20 @@ function renderLevelInfo() {
     box.innerHTML = `<h4>One chain</h4>
       ${chains.length > 1 ? `<label class="chainpick">Chain <select id="protChain" aria-label="Chain to show">${chains.map(x => `<option value="${esc(x.chain)}"${x.chain === chainSel ? ' selected' : ''}>${esc(x.chain)}${qinfo?.chainEntity.get(x.chain) ? ' · ' + esc(sentence(qinfo.chainEntity.get(x.chain).name)) : ''}</option>`).join('')}</select></label>` : ''}
       <p>${esc(sentence(ent?.name) || 'Chain ' + chainSel)}: ${c?.residues.length || 0} ${c?.kind === 'nucleic' ? 'nucleotides' : 'residues'}${ligHere.length ? `, with ${ligHere.map(esc).join(', ')} bound` : ''}.</p>
-      <div class="grad" aria-hidden="true"></div><p class="gradkey"><span>N-terminus</span><span>C-terminus</span></p>`;
+      <div class="grad" aria-hidden="true"></div><p class="gradkey"><span>N-terminus</span><span>C-terminus</span></p>
+      <p class="hint">${esc(originText(modelInfo?.origin, modelInfo?.assemblyId))}.</p>`;
     $('protChain')?.addEventListener('change', e => { chainSel = e.target.value; picked = null; apply(true); });
   } else {
     const { assembly, assemblyId, phase } = structures;
     const description = assembly
-      ? `The model shows RCSB biological assembly ${assemblyId}.`
+      ? `Model: RCSB biological assembly ${assemblyId}.`
       : phase === 'loading'
-        ? 'The model shows the deposited structure while the assembly loads.'
-        : 'The model shows the deposited structure. The biological assembly is unavailable.';
+        ? 'Model: deposited coordinates (asymmetric unit) while biological assembly ' + assemblyId + ' loads.'
+        : 'Model: deposited coordinates (asymmetric unit). The biological assembly is unavailable.';
     const parts = chains.map(c => `<li><span class="sw" style="--c:${chainColor(c.chain)}"></span>Chain ${esc(c.chain)} <small>${esc(sentence(qinfo?.chainEntity.get(c.chain)?.name) || (c.kind === 'nucleic' ? 'DNA/RNA' : 'Protein'))}</small></li>`).join('');
     box.innerHTML = `<h4>Complex</h4>
-      ${qinfo?.state ? `<p>Biological assembly: <b>${esc(qinfo.state)}</b>.</p>` : ''}
+      ${qinfo?.state ? `<p>Biological assembly ${esc(assemblyId)}: <b>${esc(qinfo.state)}</b>.</p>` : ''}
+      <p>${protChains.length} protein chain${protChains.length === 1 ? '' : 's'} in this model.</p>
       ${assembly && chains.length < 2 ? '<p>This assembly has one polymer chain.</p>' : ''}
       <ul class="pkey chains">${parts}</ul>
       <p class="hint" role="status">${description}</p>
@@ -463,27 +486,30 @@ let secondViewer, secondSummary, pairJob = 0, returnLevel;
 const pairOpen = () => !$('proteinPair').hidden;
 const pairToggle = $('proteinCompare');
 
-function summary(pdb, title, modelChains) {
+function summary(pdb, title, modelChains, info) {
   const proteins = modelChains.filter(c => c.kind === 'protein');
   const residues = proteins.flatMap(c => c.residues);
   const counts = proteins.map(c => P.ssSummary(c.residues));
   const percent = code => residues.length
     ? Math.round(100 * residues.filter(r => r.ss === code).length / residues.length)
     : null;
+  const gap = P.sequenceGap(residues.length, proteins.length, info?.seq);
   return {
-    pdb, title, proteinChains: proteins.length, observedResidues: residues.length,
+    pdb, title, model: info?.origin === 'assembly' ? 'Assembly ' + info.assemblyId : 'Deposited',
+    proteinChains: proteins.length, observedResidues: residues.length,
+    sequenceResidues: gap ? gap.sequence : null, missingResidues: gap ? gap.missing : null,
     helices: counts.reduce((sum, s) => sum + s.helices, 0),
     strands: counts.reduce((sum, s) => sum + s.strands, 0),
+    sheets: info?.sheets ?? null,
     helixPercent: percent('h'), strandPercent: percent('s')
   };
 }
 function contextForAI() {
   if (!id) return { level };
-  const model = summary(id, entry?.struct?.title, chains);
+  const model = summary(id, entry?.struct?.title, chains, modelInfo);
   return {
     level, model,
-    coordinates: level === 'quaternary' && structures.displayed === structures.assembly
-      ? 'Biological assembly ' + structures.assemblyId : 'Deposited coordinates',
+    coordinates: originText(modelInfo?.origin, modelInfo?.assemblyId),
     selectedChain: level === 'tertiary' ? chainSel : undefined,
     selectedResidue: picked, ligands: ligands.map(l => l.code),
     comparison: pairOpen() ? secondSummary : undefined
@@ -491,7 +517,7 @@ function contextForAI() {
 }
 function updatePair() {
   if (!pairOpen() || !id) return;
-  const first = summary(id, entry?.struct?.title, chains);
+  const first = summary(id, entry?.struct?.title, chains, modelInfo);
   $('pairLabel').textContent = 'Compare ' + id + ' with';
   const ready = Boolean(secondSummary);
   $('protView').classList.toggle('paired', ready);
@@ -501,22 +527,23 @@ function updatePair() {
   $('firstCaption').textContent = caption(first);
   $('secondCaption').textContent = caption(secondSummary);
   const rows = [
-    ['Protein chains','proteinChains'], ['Observed residues','observedResidues'],
-    ['Helices','helices'], ['β-strands','strands'],
-    ['Helix content','helixPercent'], ['Strand content','strandPercent']
+    ['Model','model'], ['Protein chains','proteinChains'], ['Observed residues','observedResidues'],
+    ['Residues missing from model','missingResidues'],
+    ['α-helices','helices'], ['β-strands','strands'], ['β-sheets','sheets'],
+    ['α-helix content','helixPercent'], ['β-strand content','strandPercent']
   ];
   const second = secondSummary;
   const body = rows.map(([name,key]) => {
     const a = first[key], b = second[key], pct = key.endsWith('Percent');
-    const format = value => value == null ? '—' : value + (pct ? '%' : '');
+    const format = value => value == null ? '—' : esc(value) + (pct ? '%' : '');
     const diff = b - a;
-    const change = a == null || b == null ? '—' : (diff > 0 ? '+' : '') + diff + (pct ? ' pp' : '');
+    const change = key === 'model' ? '' : a == null || b == null ? '—' : (diff > 0 ? '+' : '') + diff + (pct ? ' pp' : '');
     return '<tr><th scope="row">' + name + '</th><td>' + format(a) + '</td><td>' + format(b) + '</td><td>' + change + '</td></tr>';
   }).join('');
   $('pairResults').innerHTML = `<table><caption>Structural differences</caption>
     <thead><tr><th>Feature</th><th>${esc(first.pdb)}</th><th>${esc(second.pdb)}</th><th>Change</th></tr></thead>
     <tbody>${body}</tbody></table>
-    <p>Change = ${esc(second.pdb)} minus ${esc(first.pdb)}. Percentages use observed protein residues in the deposited models. pp = percentage points.</p>`;
+    <p>Change = ${esc(second.pdb)} minus ${esc(first.pdb)}. Percentages are of the observed residues in protein chains of each model. Deposited = deposited coordinates (asymmetric unit). — means the file does not give the number. pp = percentage points.</p>`;
   requestAnimationFrame(() => {
     if (!pairOpen() || !secondSummary) return;
     for (const pane of [viewer, secondViewer]) {
@@ -546,8 +573,8 @@ async function compareProtein(q) {
     secondViewer.clear();
     const model = secondViewer.addModel(cif, 'cif');
     const atoms = model.selectedAtoms({});
-    P.applyAnnotations(cif, atoms);
-    const other = summary(pdb, facts?.struct?.title, P.chainsFromAtoms(atoms));
+    const info = modelFacts(cif, atoms, 'deposited', null);
+    const other = summary(pdb, facts?.struct?.title, P.chainsFromAtoms(atoms), info);
     if (!other.proteinChains) throw Error('Select an entry with a protein chain.');
     secondViewer.setStyle({}, secondaryStyle());
     secondViewer.setStyle(ligandSelection(), {stick:{radius:0.16, colorscheme:'grayCarbon'}});
