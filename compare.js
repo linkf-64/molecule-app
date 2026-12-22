@@ -302,11 +302,16 @@ function dispose() {
     p.ro.disconnect();
     p.controls.dispose();
     clear(p);
+    // The shared materials and geometries keep a 'dispose' listener per renderer,
+    // which would keep each closed renderer (and its scene) alive.
+    for (const m of mats.values()) m.dispose();
+    SPHERE.dispose(); CYL.dispose();
     p.renderer.dispose();
     p.renderer.forceContextLoss();
     p.renderer.domElement.remove();
     setCaption(p, {}); setMsg(p, '');
   }
+  mats.clear();
   panes = null; leader = null; away = false;
   reqId++;
 }
