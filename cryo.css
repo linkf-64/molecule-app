@@ -308,3 +308,31 @@ html[data-vt-kind=view]::view-transition-old(*),html[data-vt-kind=view]::view-tr
   .stagebar .sview button[data-sview="3d"]{min-width:36px}
   .stagebar .gear{flex:none}
 }
+
+/* ---- swarm/layout ---- */
+/* Header tabs: one row at every width. Equal-width tabs fill the row on phones. */
+.views{flex-wrap:nowrap}
+@media (max-width:640px){
+  .bar{gap:10px 12px;padding:10px 12px}
+  .bar .views{flex:1 1 100%;width:100%}
+  .views button{flex:1 1 auto;padding:0 6px;font-size:14px;white-space:nowrap}
+}
+@media (max-width:380px){
+  [data-theme=cryo] .views button{padding:0 4px;font-size:13.5px}
+}
+/* Model styles (5 buttons): two clean rows on phones, never 4 + 1. */
+@media (max-width:640px){
+  [data-theme=cryo] .tools .seg[data-radio]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px}
+  .tools .seg[data-radio] button{padding:0 4px;font-size:13px;white-space:nowrap}
+  .tools .seg[data-radio] button:nth-of-type(1){grid-column:span 7}
+  .tools .seg[data-radio] button:nth-of-type(2){grid-column:span 5}
+  .tools .seg[data-radio] button:nth-of-type(3){grid-column:span 3}
+  .tools .seg[data-radio] button:nth-of-type(4){grid-column:span 5}
+  .tools .seg[data-radio] button:nth-of-type(5){grid-column:span 4}
+}
+
+/* ---- swarm3/compare-studio ---- */
+/* The "made in your browser" note: 1–2 lines on phones, clear of the zoom column. */
+@media (max-width:520px){
+  [data-theme=cryo] .view3d .status{max-width:calc(100% - 74px);padding:4px 8px;font-size:11px;line-height:1.3;letter-spacing:-.02em}
+}

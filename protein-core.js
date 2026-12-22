@@ -45,38 +45,51 @@
     return FEATURED.find(f => f.words.includes(k)) || null;
   }
 
+  // Rows of one mmCIF category (loop or single-row form) as objects. [] if absent.
+  // Semicolon text blocks become "?". Not for the huge _atom_site table.
+  function cifTable(cif, category) {
+    const start = cif.indexOf('\n' + category);
+    if (start < 0) return [];
+    let end = cif.indexOf('\n#', start + 1);
+    if (end < 0) end = cif.length;
+    const text = cif.slice(start, end).replace(/\n;[\s\S]*?\n;/g, ' ? ');
+    const tokens = text.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+    const columns = [];
+    const values = [];
+    for (const token of tokens) {
+      if (token.startsWith(category)) columns.push(token.slice(category.length));
+      else if (token !== 'loop_') values.push(token.replace(/^(['"])(.*)\1$/, '$2'));
+    }
+    if (!columns.length || values.length % columns.length) return [];
+    const rows = [];
+    for (let i = 0; i < values.length; i += columns.length)
+      rows.push(Object.fromEntries(columns.map((name, j) => [name, values[i + j]])));
+    return rows;
+  }
+
   // 3Dmol estimates secondary structure for CIF. Prefer the deposited
   // HELX and sheet ranges when the file has author residue identifiers.
+  // Returns { sheets } when the file's own ranges were used (sheets counts the
+  // distinct sheet IDs of _struct_sheet_range, 0 if none), else null (estimate).
   function applyAnnotations(cif, atoms) {
     const ranges = [];
+    const sheetIds = new Set();
     for (const category of ['_struct_conf.', '_struct_sheet_range.']) {
-      const start = cif.indexOf('\n' + category);
-      if (start < 0) continue;
-      const end = cif.indexOf('\n#', start + 1);
-      if (end < 0) continue;
-      const tokens = cif.slice(start, end).match(/"[^"]*"|'[^']*'|\S+/g) || [];
-      const columns = [];
-      const values = [];
-      for (const token of tokens) {
-        if (token.startsWith(category)) columns.push(token.slice(category.length));
-        else values.push(token.replace(/^(['"])(.*)\1$/, '$2'));
-      }
-      if (!columns.length || values.length % columns.length) return;
-      for (let i = 0; i < values.length; i += columns.length) {
-        const row = Object.fromEntries(columns.map((name,j) => [name, values[i+j]]));
-        const helix = category === '_struct_conf.';
+      const helix = category === '_struct_conf.';
+      for (const row of cifTable(cif, category)) {
         if (helix && !row.conf_type_id?.startsWith('HELX')) continue;
         const chain = row.beg_auth_asym_id;
         const first = Number(row.beg_auth_seq_id), last = Number(row.end_auth_seq_id);
         if (!chain || chain !== row.end_auth_asym_id || !Number.isInteger(first) ||
-            !Number.isInteger(last) || last < first || last - first > 100000) return;
+            !Number.isInteger(last) || last < first || last - first > 100000) return null;
         // Insertion codes can share residue numbers. Retain the renderer's
         // estimate if an endpoint cannot be identified by its number alone.
-        if ([row.pdbx_beg_PDB_ins_code, row.pdbx_end_PDB_ins_code].some(c => c && c !== '.' && c !== '?')) return;
+        if ([row.pdbx_beg_PDB_ins_code, row.pdbx_end_PDB_ins_code].some(c => c && c !== '.' && c !== '?')) return null;
         ranges.push({chain, first, last, ss: helix ? 'h' : 's'});
+        if (!helix) sheetIds.add(row.sheet_id);
       }
     }
-    if (!ranges.length) return;
+    if (!ranges.length) return null;
     const assignments = new Map();
     for (const range of ranges) {
       if (!assignments.has(range.chain)) assignments.set(range.chain, new Map());
@@ -89,6 +102,33 @@
       atom.ssbegin = range?.first === atom.resi;
       atom.ssend = range?.last === atom.resi;
     }
+    return { sheets: sheetIds.size };
+  }
+
+  // Residues in the deposited sequence of the protein chains (from _entity_poly,
+  // _entity_poly_seq and _struct_asym): { chains, residues, standard } where
+  // standard skips monomers that chainsFromAtoms cannot count. null if the file lacks the tables.
+  function proteinSequence(cif) {
+    const poly = new Map(cifTable(cif, '_entity_poly.').map(r => [r.entity_id, r.type]));
+    const seq = cifTable(cif, '_entity_poly_seq.');
+    if (!poly.size || !seq.length) return null;
+    const length = new Map();
+    for (const r of seq) {
+      if (!String(poly.get(r.entity_id)).startsWith('polypeptide')) continue;
+      const e = length.get(r.entity_id) || { nums: new Set(), std: new Set() };
+      e.nums.add(r.num);
+      if (ONE[r.mon_id]) e.std.add(r.num);
+      length.set(r.entity_id, e);
+    }
+    const out = { chains: 0, residues: 0, standard: 0 };
+    for (const r of cifTable(cif, '_struct_asym.')) {
+      const e = length.get(r.entity_id);
+      if (!e) continue;
+      out.chains++;
+      out.residues += e.nums.size;
+      out.standard += e.std.size;
+    }
+    return out.chains ? out : null;
   }
 
   // atoms: 3Dmol atoms ({chain, resi, resn, atom, ss, hetflag, icode}).
@@ -131,6 +171,14 @@
     };
   }
 
+  // How many sequence residues are missing from the model. observed: counted
+  // protein residues, chainCount: protein chains in the model, seq: proteinSequence().
+  // null when the numbers cannot be matched reliably.
+  function sequenceGap(observed, chainCount, seq) {
+    if (!seq || seq.chains !== chainCount || observed > seq.standard) return null;
+    return { sequence: seq.standard, missing: seq.standard - observed, nonstandard: seq.residues - seq.standard };
+  }
+
   // Amino-acid counts by class, and the most common residues.
   function composition(residues) {
     const byClass = { np: 0, polar: 0, acid: 0, base: 0, na: 0, x: 0 };
@@ -168,5 +216,8 @@
     return out;
   }
 
-  root.ProteinCore = { ONE, AA_NAME, CLASS_NAME, FEATURED, pdbId, featured, applyAnnotations, chainsFromAtoms, ssSummary, composition, aaClass, quaternaryInfo, seqLines };
+  // RCSB titles can have odd casing ("... dodecamer. conformation"): capitalise after ". ".
+  const capAfterPeriod = t => String(t ?? '').replace(/([.!?]\s+)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+
+  root.ProteinCore = { capAfterPeriod, ONE, AA_NAME, CLASS_NAME, FEATURED, pdbId, featured, cifTable, applyAnnotations, proteinSequence, sequenceGap, chainsFromAtoms, ssSummary, composition, aaClass, quaternaryInfo, seqLines };
 })(typeof window !== 'undefined' ? window : globalThis);

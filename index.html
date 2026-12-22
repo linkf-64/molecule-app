@@ -20,19 +20,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Exo+2:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=33">
-<link rel="stylesheet" href="cryo.css?v=11">
+<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="cryo.css?v=12">
 <link rel="stylesheet" href="compare.css?v=5">
 <link rel="stylesheet" href="measure.css?v=1">
-<link rel="stylesheet" href="ai.css?v=5">
+<link rel="stylesheet" href="ai.css?v=6">
 <link rel="stylesheet" href="stereo.css?v=3">
-<link rel="stylesheet" href="share.css?v=2">
+<link rel="stylesheet" href="share.css?v=3">
 <link rel="stylesheet" href="history.css?v=1">
 <link rel="stylesheet" href="bonds-legend.css?v=1">
 <link rel="stylesheet" href="swap.css?v=4">
 <link rel="stylesheet" href="filedrop.css?v=1">
 <link rel="stylesheet" href="element-context.css?v=1">
-<link rel="stylesheet" href="protein.css?v=4">
+<link rel="stylesheet" href="protein.css?v=5">
 </head>
 <body>
 <header class="bar">
@@ -100,14 +100,14 @@
       </details>
     </div>
     <div class="view3d">
-      <div id="viewer" aria-label="3D molecule view"></div>
-      <div id="studio" aria-label="3D molecule view, studio renderer" hidden></div>
+      <div id="viewer" role="img" aria-label="3D molecule view"></div>
+      <div id="studio" role="img" aria-label="3D molecule view, studio renderer" hidden></div>
       <div id="flat" class="flat" aria-live="polite" hidden></div>
       <div id="status" class="status" role="status">Type a chemical name to start.</div>
       <div class="seg zoom" role="group" aria-label="Model zoom">
         <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
         <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
-        <button type="button" id="resetBtn" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
+        <button type="button" id="resetBtn" class="fit" aria-label="Fit: reset view" title="Reset view">Fit</button>
       </div>
     </div>
     <div class="only3d">
@@ -172,7 +172,7 @@
   <section id="proteinPair" hidden aria-label="Protein comparison">
     <form id="pairForm">
       <label for="pairQ" id="pairLabel">Compare with</label>
-      <input id="pairQ" type="search" required placeholder="Protein name or PDB ID" list="pairExamples">
+      <input id="pairQ" type="search" placeholder="Protein name or PDB ID" list="pairExamples">
       <datalist id="pairExamples"></datalist>
       <button type="submit">Compare</button>
     </form>
@@ -191,17 +191,17 @@
     <div class="protmain">
       <h3 id="firstCaption" hidden></h3>
       <div class="protstage">
-        <div id="protViewer" aria-label="3D protein view"></div>
+        <div id="protViewer" role="img" aria-label="3D protein view"></div>
         <div id="protStatus" class="status" role="status">Type a PDB ID or a protein name.</div>
         <div class="seg zoom" role="group" aria-label="Protein view">
-          <button type="button" id="protReset" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
+          <button type="button" id="protReset" class="fit" aria-label="Fit: reset view" title="Reset view">Fit</button>
         </div>
       </div>
       <div id="protSeq" class="protseq" aria-label="Sequence"></div>
     </div>
     <div id="secondProtein" hidden>
       <h3 id="secondCaption"></h3>
-      <div class="protstage"><div id="secondViewer" aria-label="Second protein model"></div>
+      <div class="protstage"><div id="secondViewer" role="img" aria-label="Second protein model"></div>
         <div class="seg zoom" role="group" aria-label="Second protein view">
           <button type="button" id="secondReset" class="fit" aria-label="Fit the second protein" title="Fit">Fit</button>
         </div>
@@ -232,13 +232,13 @@
 <script src="cpk.js?v=15"></script>
 <script src="geom3d.js?v=3"></script>
 <script src="cache.js?v=1"></script>
-<script src="resolve.js?v=19"></script>
+<script src="resolve.js?v=20"></script>
 <script src="highlight.js?v=19"></script>
 <script src="isotopes.js?v=17"></script>
-<script src="struct2d.js?v=7"></script>
-<script src="app.js?v=47"></script>
+<script src="struct2d.js?v=8"></script>
+<script src="app.js?v=48"></script>
 <script src="atom-view.js?v=2"></script>
-<script src="ptable.js?v=25"></script>
+<script src="ptable.js?v=26"></script>
 <script src="element-context.js?v=1"></script>
 <script type="importmap">
 { "imports": {
@@ -246,21 +246,21 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="studio.js?v=36"></script>
-<script type="module" src="compare.js?v=5"></script>
+<script type="module" src="studio.js?v=37"></script>
+<script type="module" src="compare.js?v=6"></script>
 <script src="measure.js?v=5"></script>
 <script src="swap.js?v=5"></script>
 <script src="stereo.js?v=4"></script>
-<script src="share.js?v=8"></script>
+<script src="share.js?v=9"></script>
 <script src="export3d.js?v=2"></script>
 <script src="history.js?v=1"></script>
-<script src="ui.js?v=26"></script>
+<script src="ui.js?v=27"></script>
 <script src="filedrop.js?v=2"></script>
-<script src="protein-core.js?v=2"></script>
-<script src="protein.js?v=7"></script>
-<script src="ai.js?v=7"></script>
+<script src="protein-core.js?v=3"></script>
+<script src="protein.js?v=8"></script>
+<script src="ai.js?v=8"></script>
 <script>
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* browser refuses workers here: run without offline mode */ } });
 </script>
 </body>
 </html>

@@ -316,7 +316,9 @@ function answerParts(text) {
 function installAskPanel() {
   const view = document.querySelector?.('.brand');
   if (!view) return;
+  // The local server adds this meta tag. Static hosting has none, so Ask AI stays offline there.
   const mode = document.querySelector('meta[name="ask-ai"]')?.content;
+  const isStatic = !mode;
   const byId = id => document.getElementById(id);
   view.insertAdjacentHTML('afterend', `
     <button type="button" id="aiAsk" aria-controls="aiPanel" aria-expanded="false">
@@ -330,6 +332,7 @@ function installAskPanel() {
         <button id="aiClose" type="button" aria-label="Close Ask AI">×</button>
       </div>
       <p id="aiHint"></p>
+      <p id="aiStatic" hidden>Ask AI works in the local version of Chemicule, with your own ChatGPT sign-in. <a href="https://github.com/linkf-64/molecule-app#ask-ai-with-chatgpt" target="_blank" rel="noopener">How to set it up</a></p>
       <button id="aiLogin" type="button" hidden>Sign in with ChatGPT</button>
       <a id="aiSignInLink" target="_blank" rel="noopener noreferrer" hidden>Open ChatGPT sign-in</a>
       <button id="aiLogout" type="button" hidden>Sign out</button>
@@ -344,7 +347,8 @@ function installAskPanel() {
   const panel = byId('aiPanel'), trigger = byId('aiAsk');
   const question = byId('aiQuestion'), answer = byId('aiAnswer');
   const submit = byId('aiSubmit');
-  view.closest('header').after(panel);
+  const header = view.closest('header');
+  header.append(panel);
   let pending, loginRequest, connected = mode === 'ready';
   const login = byId('aiLogin'), logout = byId('aiLogout');
   const signInLink = byId('aiSignInLink');
@@ -425,9 +429,12 @@ function installAskPanel() {
     question.setAttribute('aria-label', 'Question about this ' + subject);
     panel.querySelector('strong').textContent = 'Ask AI · ' + (tab === 'table' ? 'Periodic table' : tab === 'protein' ? 'Proteins' : 'Molecule');
     panel.classList.toggle('auth', !connected);
-    byId('aiForm').hidden = !connected;
+    byId('aiStatic').hidden = !isStatic;
+    byId('aiHint').hidden = isStatic;
+    byId('aiForm').hidden = !connected || isStatic;
     login.hidden = connected || mode !== 'chat';
     logout.hidden = !connected || mode !== 'chat';
+    if (isStatic) return;
     if (!connected) {
       byId('aiHint').textContent = mode === 'chat'
         ? 'OpenAI receives your question and the displayed ' + subject + ' facts when you ask.'
@@ -442,10 +449,15 @@ function installAskPanel() {
   }
   function show(open) {
     refresh();
+    if (open) {
+      // Anchor the popover under the button, kept inside the viewport.
+      const width = Math.min(440, innerWidth - 16);
+      const left = Math.max(8, Math.min(trigger.getBoundingClientRect().left - header.getBoundingClientRect().left, innerWidth - width - 8));
+      panel.style.setProperty('--ai-left', left + 'px');
+    }
     panel.hidden = !open;
     trigger.setAttribute('aria-expanded', String(open));
-    (open ? (connected ? question : login.hidden ? byId('aiClose') : login) : trigger).focus({preventScroll: true});
-    if (open) panel.scrollIntoView({block: 'nearest'});
+    (open ? (connected && !isStatic ? question : login.hidden ? byId('aiClose') : login) : trigger).focus({preventScroll: true});
   }
   function cancel() {
     if (!pending) return;
@@ -478,7 +490,10 @@ function installAskPanel() {
     show(true);
   };
   byId('aiClose').onclick = close;
-  panel.onkeydown = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close(); });
+  document.addEventListener('pointerdown', e => {
+    if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) close();
+  });
   window.addEventListener('online', refresh);
   window.addEventListener('offline', refresh);
   byId('aiForm').onsubmit = async event => {

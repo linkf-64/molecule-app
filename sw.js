@@ -6,7 +6,7 @@
 // - other app files (data/*.json, workers, Google Fonts CSS): network first.
 // Change VERSION to drop every old copy.
 
-const VERSION = 'v3';
+const VERSION = 'v4';   // v4: install fetches fresh copies; './' and index.html stay in step
 const CACHE = 'molapp-shell-' + VERSION;
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const EXTRA = ['lab.js?v=1','lab.css?v=1','sketch.js?v=1','rdkit-tools.js?v=1','surface.js', 'science.js?v=1', 'mesh.js?v=1', './', 'index.html', 'data/elements.json', 'data/isotopes.json', 'gen3d-worker.js', 'geom3d.js'];
@@ -20,7 +20,11 @@ self.addEventListener('install', e => {
       const html = await (await fetch('index.html', { cache: 'no-cache' })).text();
       for (const m of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) urls.add(m[1]);
     } catch { /* offline install: save what we can */ }
-    await Promise.all([...urls].filter(allowed).map(u => c.add(u).catch(() => {})));
+    // cache: 'reload' skips the browser's HTTP cache (GitHub Pages keeps files 10 minutes),
+    // so a new worker never saves old copies next to a new index.html.
+    await Promise.all([...urls].filter(allowed).map(async u => {
+      try { const r = await fetch(new Request(u, { cache: 'reload' })); if (saveable(r)) await c.put(u, r); } catch { /* skip */ }
+    }));
     self.skipWaiting();
   })());
 });
@@ -50,11 +54,16 @@ async function cacheFirst(req) {
 async function networkFirst(req) {
   try {
     const r = await fetch(req);
-    if (saveable(r)) (await caches.open(CACHE)).put(req, r.clone()).catch(() => {});
+    if (saveable(r)) {
+      const c = await caches.open(CACHE);
+      c.put(req, r.clone()).catch(() => {});
+      // The page itself is saved under one key too, so offline never shows an old copy.
+      if (req.mode === 'navigate' && r.ok) c.put('index.html', r.clone()).catch(() => {});
+    }
     return r;
   } catch (err) {
-    const hit = await caches.match(req, { ignoreSearch: req.mode === 'navigate' })
-      || (req.mode === 'navigate' && await caches.match('index.html'));
+    const hit = (req.mode === 'navigate' && await caches.match('index.html'))
+      || await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
     if (hit) return hit;
     throw err;
   }

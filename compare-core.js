@@ -118,3 +118,69 @@ export function captionName({ name, title, iupac, query, formula } = {}) {
   }
   return 'Unnamed molecule';
 }
+
+// ---------- formula text (same notation as the main panel's Formula fact) ----------
+
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', SUB = '₀₁₂₃₄₅₆₇₈₉';
+const supNum = n => String(n).replace(/\d/g, d => SUP[d]);
+const subNum = n => String(n).replace(/\d/g, d => SUB[d]);
+function chargeText(c) {
+  if (!c) return '';
+  return (Math.abs(c) > 1 ? supNum(Math.abs(c)) : '') + (c > 0 ? '⁺' : '⁻');
+}
+
+// PubChem formula with its charge apart: "CO3-2" → "CO₃²⁻", "NH4+" → "NH₄⁺".
+export function pubchemFormulaText(mf) {
+  if (!mf) return mf;
+  const m = String(mf).match(/^(.*?[A-Za-z)\]\d])([+-])(\d*)$/);
+  const body = m ? m[1] : String(mf);
+  const charge = m ? (m[2] === '+' ? 1 : -1) * (+m[3] || 1) : 0;
+  return body.replace(/\d+/g, subNum) + chargeText(charge);
+}
+
+// Isotopes and charges of a V2000 molfile: { iso: Map(atom index → mass number), charge: Map(atom index → charge) }.
+export function parseMolExtras(text) {
+  const charge = new Map(), iso = new Map();
+  const lines = String(text || '').split(/\r?\n/);
+  const counts = lines[3] || '';
+  if (!/V2000/.test(counts)) return { charge, iso };
+  const na = parseInt(counts.slice(0, 3), 10) || 0, nb = parseInt(counts.slice(3, 6), 10) || 0;
+  const CODE = { 1: 3, 2: 2, 3: 1, 5: -1, 6: -2, 7: -3 };
+  for (let i = 0; i < na; i++) {
+    const code = parseInt((lines[4 + i] || '').slice(36, 39), 10);
+    if (CODE[code]) charge.set(i, CODE[code]);
+  }
+  let sawChg = false;
+  for (let k = 4 + na + nb; k < lines.length; k++) {
+    const L = lines[k];
+    if (L.startsWith('M  END') || L.startsWith('$$$$')) break;
+    const m = /^M {2}(CHG|ISO)\s*(\d+)(.*)$/.exec(L);
+    if (!m) continue;
+    const nums = m[3].trim().split(/\s+/).map(Number);
+    if (m[1] === 'CHG' && !sawChg) { charge.clear(); sawChg = true; }
+    for (let j = 0; j + 1 < nums.length; j += 2) {
+      const idx = nums[j] - 1, val = nums[j + 1];
+      if (m[1] === 'CHG') { if (val) charge.set(idx, val); else charge.delete(idx); }
+      else iso.set(idx, val);
+    }
+  }
+  return { charge, iso };
+}
+
+// Hill formula with nuclides and net charge: "²H₂O", "¹³CH₄", "C₈H₁₀N₄O₂", "NH₄⁺".
+// atoms: [{elem}]; iso: Map(index → mass number); charge: Map(index → charge) or a number.
+export function formulaText(atoms, iso = new Map(), charge = 0) {
+  const net = typeof charge === 'number' ? charge : [...(charge?.values() || [])].reduce((s, v) => s + v, 0);
+  const counts = new Map();
+  (atoms || []).forEach((a, i) => {
+    const k = a.elem + '|' + (iso?.get(i) ?? '');
+    counts.set(k, (counts.get(k) || 0) + 1);
+  });
+  const hasC = (atoms || []).some(a => a.elem === 'C');
+  const rank = e => hasC ? (e === 'C' ? 0 : e === 'H' ? 1 : 2) : 2;
+  const keys = [...counts.keys()].sort((x, y) => {
+    const [ex, ax] = x.split('|'), [ey, ay] = y.split('|');
+    return rank(ex) - rank(ey) || ex.localeCompare(ey) || (+ax || 0) - (+ay || 0);
+  });
+  return keys.map(k => { const [e, A] = k.split('|'); const n = counts.get(k); return (A ? supNum(A) : '') + e + (n > 1 ? subNum(n) : ''); }).join('') + chargeText(net);
+}

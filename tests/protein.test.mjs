@@ -7,6 +7,11 @@ vm.runInContext(fs.readFileSync(new URL('../protein-core.js', import.meta.url), 
 const P = ctx.ProteinCore;
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; }; const eq = (a, b, m) => { assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m); n++; };
 
+// Title casing after a full stop
+eq(P.capAfterPeriod('Structure of a B-DNA dodecamer. conformation and dynamics'), 'Structure of a B-DNA dodecamer. Conformation and dynamics', 'capital after ". "');
+eq(P.capAfterPeriod('Version 1.5 of it'), 'Version 1.5 of it', 'no change inside numbers');
+eq(P.capAfterPeriod(null), '', 'null');
+
 // PDB IDs and well-known names
 eq(P.pdbId('4hhb'), '4HHB', 'lower-case ID');
 eq(P.pdbId(' pdb:1crn '), '1CRN', 'pdb: prefix');
@@ -83,5 +88,85 @@ HELX_P A 57 A 60
 `, annotated);
 eq(annotated.map(a => a.ss), ['h','h','c','h','h'], 'author helix ranges');
 eq(annotated.map(a => a.ssbegin), [true,false,false,true,false], 'helix starts');
+
+// Sheets come from _struct_sheet_range (distinct sheet IDs); strands stay residue runs
+const sheetCif = `data_demo
+loop_
+_struct_conf.conf_type_id
+_struct_conf.beg_auth_asym_id
+_struct_conf.beg_auth_seq_id
+_struct_conf.end_auth_asym_id
+_struct_conf.end_auth_seq_id
+HELX_P A 20 A 24
+#
+loop_
+_struct_sheet_range.sheet_id
+_struct_sheet_range.id
+_struct_sheet_range.beg_auth_asym_id
+_struct_sheet_range.beg_auth_seq_id
+_struct_sheet_range.end_auth_asym_id
+_struct_sheet_range.end_auth_seq_id
+S1 1 A 1 A 3
+S1 2 A 6 A 8
+S2 1 A 11 A 13
+S2 2 A 15 A 17
+S2 1 A 11 A 13
+#
+`;
+const sheetAtoms = Array.from({ length: 24 }, (_, i) => ({ chain: 'A', resi: i + 1, ss: 'c' }));
+const found = P.applyAnnotations(sheetCif, sheetAtoms);
+eq(found, { sheets: 2 }, 'two distinct sheet IDs (a repeated strand row does not add a sheet)');
+eq(P.ssSummary(P.chainsFromAtoms(sheetAtoms.map(a => ({ ...a, resn: 'ALA', atom: 'CA' }))).flatMap(c => c.residues)).strands, 4, 'four distinct strands');
+eq(P.applyAnnotations(`data_demo
+loop_
+_struct_conf.conf_type_id
+_struct_conf.beg_auth_asym_id
+_struct_conf.beg_auth_seq_id
+_struct_conf.end_auth_asym_id
+_struct_conf.end_auth_seq_id
+HELX_P A 1 A 3
+#
+`, [{ chain: 'A', resi: 1 }]), { sheets: 0 }, 'file with helices only: zero sheets');
+eq(P.applyAnnotations('data_demo\n#\n', [{ chain: 'A', resi: 1 }]), null, 'no annotations: null (estimate, sheets unknown)');
+eq(P.cifTable("data_x\n#\n_entity_poly.entity_id 1\n_entity_poly.type 'polypeptide(L)'\n_entity_poly.pdbx_seq_one_letter_code\n;ABC\nDEF\n;\n_entity_poly.pdbx_strand_id A,B\n#\n", '_entity_poly.'),
+  [{ entity_id: '1', type: 'polypeptide(L)', pdbx_seq_one_letter_code: '?', pdbx_strand_id: 'A,B' }], 'single-row category with quotes and a text block');
+
+// Sequence length vs observed residues
+const seqCif = `data_demo
+#
+loop_
+_entity_poly.entity_id
+_entity_poly.type
+1 'polypeptide(L)'
+2 polydeoxyribonucleotide
+#
+loop_
+_entity_poly_seq.entity_id
+_entity_poly_seq.num
+_entity_poly_seq.mon_id
+_entity_poly_seq.hetero
+1 1 MET n
+1 2 ALA n
+1 3 CRO n
+1 4 GLY n
+1 4 ALA y
+2 1 DG n
+#
+loop_
+_struct_asym.id
+_struct_asym.entity_id
+A 1
+B 1
+C 2
+D 3
+#
+`;
+const sq = P.proteinSequence(seqCif);
+eq(sq, { chains: 2, residues: 8, standard: 6 }, 'two protein copies of a 4-residue entity, one non-standard; nucleic and water ignored');
+eq(P.sequenceGap(5, 2, sq), { sequence: 6, missing: 1, nonstandard: 2 }, 'one standard residue missing');
+eq(P.sequenceGap(5, 3, sq), null, 'chain count mismatch: no number');
+eq(P.sequenceGap(7, 2, sq), null, 'more observed than in sequence: no number');
+eq(P.sequenceGap(5, 2, null), null, 'no sequence tables: no number');
+eq(P.proteinSequence('data_x\n#\n'), null, 'no tables: null');
 
 console.log(`protein tests passed (${n})`);

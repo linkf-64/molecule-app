@@ -53,12 +53,13 @@ function parseHash(hash) {
     else if (k === 'style' && STYLES.includes(v)) params.style = v;
     else if (k === 'r' && RENDERERS.includes(v)) params.r = v;
     else if (k === 'hl') params.hl = v.trim();
+    else if (k === 'labels') params.labels = v === '1';
     else if (k === 'iso') params.iso = parseIso(v);
   }
   return { query, params, hasParams: true };
 }
 
-// { query, view, style, r, hl, iso } -> "#caffeine?view=skeletal&..."
+// { query, view, style, r, hl, labels, iso } -> "#caffeine?view=skeletal&..."
 // Default values are left out. iso: Map or array of [index, A]; null/undefined = leave out,
 // an empty list = "iso=-" (all natural, needed when the record itself has isotopes).
 function formatHash(s) {
@@ -67,6 +68,7 @@ function formatHash(s) {
   if (s.style && s.style !== DEFAULTS.style && STYLES.includes(s.style)) parts.push('style=' + s.style);
   if (s.r && s.r !== DEFAULTS.r && RENDERERS.includes(s.r)) parts.push('r=' + s.r);
   if (s.hl && s.hl.trim()) parts.push('hl=' + enc(s.hl.trim()));
+  if (s.labels) parts.push('labels=1');
   if (s.iso != null) {
     const list = [...s.iso].map(([i, A]) => [+i, +A]).filter(([i, A]) => Number.isInteger(i) && i >= 0 && Number.isInteger(A) && A > 0)
       .sort((a, b) => a[0] - b[0]);
@@ -251,14 +253,16 @@ function apply(pr) {
   const cur = m.current();
   const r = pr.r || DEFAULTS.r, style = pr.style || DEFAULTS.style, view = pr.view || DEFAULTS.view;
   if (cur.renderer !== r) m.setRenderer(r);
-  if (cur.style !== style) m.setStyle(style);
+  // Highlight first: a bond highlight switches Space-filling to Ball and stick.
+  if ((pr.hl || '') !== cur.hl) m.highlight(pr.hl || '');
+  if (m.current().style !== style) m.setStyle(style);
+  if (m.current().labels !== !!pr.labels) m.setLabels(!!pr.labels);
   if (pr.iso) {
     const want = new Map(pr.iso);
     const valid = new Set(cur.atoms.map(a => a.index));
     for (const i of m.current().iso.keys()) if (!want.has(i)) m.setIsotopeAt(i, null);
     for (const [i, A] of want) if (valid.has(i) && m.current().iso.get(i) !== A) m.setIsotopeAt(i, A);
   }
-  if ((pr.hl || '') !== cur.hl) m.highlight(pr.hl || '');
   if (m.current().sview !== view) m.setSview(view);
 }
 
@@ -277,7 +281,7 @@ function syncHash() {
   const c = app()?.current();
   if (!c?.loaded || c.local || pending) return;
   const h = syncedHash(location.hash, loadedQuery,
-    { view: c.sview, style: c.style, r: c.renderer, hl: c.hl, iso: isoChanged(c.iso) ? c.iso : null });
+    { view: c.sview, style: c.style, r: c.renderer, hl: c.hl, labels: c.labels, iso: isoChanged(c.iso) ? c.iso : null });
   if (h) try { history.replaceState(history.state, '', h); } catch {}
 }
 let syncTimer = 0;
@@ -300,7 +304,7 @@ function isoChanged(cur) {
 function shareUrl() {
   const c = app().current();
   const query = loadedQuery || c.query || (c.cid ? 'cid:' + c.cid : '');
-  const hash = formatHash({ query, view: c.sview, style: c.style, r: c.renderer, hl: c.hl === 'SMARTS match' ? '' : c.hl, iso: isoChanged(c.iso) ? c.iso : null });
+  const hash = formatHash({ query, view: c.sview, style: c.style, r: c.renderer, hl: c.hl === 'SMARTS match' ? '' : c.hl, labels: c.labels, iso: isoChanged(c.iso) ? c.iso : null });
   return location.href.split('#')[0] + hash;
 }
 
@@ -490,6 +494,8 @@ async function exportPng(transparent = false) {
   if (!c?.loaded) return status('Load a molecule first.', true);
   try {
     const flat = c.sview !== '3d';
+    const note = document.querySelector('#flat .msg')?.textContent.trim();
+    if (flat && !document.querySelector('#flat .sheet') && note) throw new Error('there is no drawing to save. ' + note);
     if (flat && !document.querySelector('#flat .sheet')) throw new Error(c.local
       ? 'this file has no 2D drawing, so there is no 2D view to save. Switch to 3D to save a PNG of the model.'
       : 'the 2D view is not ready yet. Try again in a moment.');

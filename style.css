@@ -209,6 +209,7 @@ a{color:var(--nitrogen)}
 .ptview{padding:22px 20px;max-width:1400px;margin:0 auto}
 .pthead{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
 .pthead h2{margin:0;font-family:var(--title-font);font-size:30px;line-height:1.05;font-weight:600;letter-spacing:-.015em}
+.pthead h2{flex:1 1 auto}
 .pthead .field{flex:0 1 320px}
 .pthead .field::after{background:var(--nitrogen)}
 #ptFind{flex:1;width:100%;min-height:42px;padding:0 14px;border:1px solid var(--rule);border-radius:var(--r);background:var(--paper);font-size:15px}
@@ -343,4 +344,106 @@ dd.long .showall:hover{text-decoration:underline}
   .sview{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .sview button{flex:none;padding:0 7px;font-size:13px;white-space:nowrap}
   .gearbody{right:12px}
+}
+
+/* ---- swarm/a11y ---- */
+/* Hint text: #6c869f was 3.8:1 on white. This value is 4.9:1 and keeps the cool grey-blue look. */
+html[data-theme=cryo]:root,:root{--hint-ink:#5a738d}
+/* Windows high contrast: keep a visible ring. */
+@media (forced-colors:active){:focus-visible{outline:2px solid Highlight}}
+
+/* ---- swarm3/periodic ---- */
+/* Grid: 18 columns scale with the box width (container units). */
+.scroll{container-type:inline-size}
+.ptgrid{grid-template-columns:repeat(18,minmax(0,1fr));gap:2px;min-width:0}
+.el{padding:1px;overflow:hidden;justify-content:flex-start;gap:0}
+.el .z{position:static;align-self:flex-start;margin:1px 0 0 3px;font:clamp(7px,1.15cqw,10px) var(--mono);line-height:1}
+.el b{font-size:clamp(11px,2.4cqw,18px);line-height:1.1;margin-top:auto}
+.el .wt{margin-bottom:auto}
+.el .nm{margin-top:0}
+.el .n{top:1px;right:1px;font-size:clamp(7px,1cqw,10px);padding:0 2px;line-height:1.3}
+.el .nm,.el .wt{display:none}
+@container (min-width:1000px){
+  .el .z{margin:1px 0 0 3px}
+  .el b{margin-top:auto}
+  .el .nm,.el .wt{display:block}
+  .el .nm{font-size:clamp(7px,.95cqw,9px)}
+  .el .wt{font-size:clamp(7px,.95cqw,9px);margin-bottom:0}
+}
+@container (max-width:999px){ .el .n{display:none} }
+.fmark{font-size:clamp(7px,1.1cqw,11px);overflow:hidden}
+.scrollhint{display:none;margin:6px 0 0;font-size:12px;color:var(--muted)}
+.ptcard h3 .predtag{white-space:nowrap}
+.ptcard .src-note{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:2px}
+#ptCard dl{grid-template-columns:9em minmax(0,1fr)}
+#ptCard dt{overflow-wrap:normal;hyphens:none}
+
+/* Below 600 px: the grid keeps a fixed size and scrolls inside its box. */
+@media(max-width:599px){
+  .ptgrid{min-width:580px}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .scroll.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+  .scroll.less:not(.more){-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 20px),transparent)}
+  .scroll.more.less{-webkit-mask-image:linear-gradient(to right,transparent,#000 20px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,#000 20px,#000 calc(100% - 36px),transparent)}
+  .scrollhint{display:block}
+  .el .z{font-size:7px}
+  .el b{font-size:12px}
+  /* Colour key: two compact rows that scroll sideways. */
+  .ptkey{display:grid;grid-template-rows:repeat(2,32px);grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;scrollbar-width:none;margin:10px 0}
+  .ptkey::-webkit-scrollbar{display:none}
+  .key{min-height:32px;white-space:nowrap}
+  .pthead{gap:8px 12px}
+  .pthead .field{flex:1 1 100%}
+}
+
+/* ---- swarm3/header-ui ---- */
+/* Isotope picker: symbol on the first line, the full-width select below it, so the text is not clipped. */
+.isorow{grid-template-columns:auto minmax(0,1fr)}
+.isorow select{grid-column:1/-1;min-width:0;text-overflow:ellipsis;font-size:12px}
+
+/* Settings popover, share and export: a uniform two-column grid. The scale select has its own line. */
+.gearbody .sharerow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px;justify-self:stretch}
+.gearbody .sharerow button{flex:none;min-height:38px;padding:0 8px;border:1px solid var(--rule);background:#fff;color:var(--ink);font-weight:500;font-size:13.5px;text-align:center;line-height:1.2}
+.gearbody .sharerow button:hover{background:#DCEFFF;border-color:#8cc9f7;color:var(--select)}
+.gearbody .sharerow #copyLinkBtn{flex:none}
+.gearbody .sharerow select{grid-column:1/-1;order:20;width:100%;min-width:0;min-height:38px;background:#fff;color:var(--ink);border-color:var(--rule);font:500 13.5px var(--sans)}
+.gearbody .sharerow select::before{content:none}
+
+/* Phones: the popover is as wide as the screen, under the view bar, and scrolls when it is tall. */
+@media (max-width:480px){
+  .gearbody{position:absolute;top:calc(100% - 2px);left:12px;right:12px;bottom:auto;width:auto;max-height:calc(100dvh - 140px)}
+}
+
+/* Classic renderer: the note does not take a row; it sits under the disabled tools. */
+.toolgroup{position:relative}
+@media (min-width:641px){
+  .tools-note{position:absolute;left:0;top:calc(100% - 1px);white-space:nowrap;font-size:12px;line-height:1.1}
+}
+
+/* Phone header: search field, Open file (icon button) and Show share one row. */
+@media (max-width:480px){
+  #searchForm{display:contents}
+  .bar>.field,#searchForm>.field{order:4;flex:1 1 0;min-width:0}
+  .bar>.openfile{order:5;margin-left:0;flex:none;width:44px;min-width:44px;padding:0;font-size:0;position:relative}
+  .bar>.openfile::before{content:"";position:absolute;inset:0;margin:auto;width:22px;height:22px;background:currentColor;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7V17.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7V17.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+  .bar>#go,#searchForm>#go{order:6;flex:none}
+}
+
+/* 320 px: Measure, Stereo and Swap atom stay on one row. */
+@media (max-width:640px){
+  .tools .seg.toolset{flex-wrap:nowrap;display:flex}
+  .tools .seg.toolset button{flex:1 1 0;min-width:0;white-space:nowrap}
+}
+@media (max-width:380px){
+  .toolgroup{grid-template-columns:3em minmax(0,1fr)}
+  .tools .seg.toolset button,.seg.toolset button[aria-pressed]{padding:0 3px;font-size:12.5px}
+}
+/* 320 px: all four structure views fit without a sideways scroll. */
+@media (max-width:340px){
+  .stagebar{gap:6px;padding:8px 8px}
+  .stagebar .sview button{padding:0 2px;font-size:12px}
+  .stagebar .sview button[data-sview="3d"]{min-width:34px}
+  .stagebar .cmp-open{padding:0 8px}
 }

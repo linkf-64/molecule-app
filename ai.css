@@ -1,20 +1,26 @@
 /* Keep the Ask AI controls separate from the model and its zoom tools. */
-#aiAsk, #aiPanel {
-  position:relative;
-  border:1px solid var(--bench-line); color:var(--ink);
-  background:#fff; box-shadow:var(--lift);
-  font:14px/1.45 var(--sans);
-}
+/* The Ask AI button matches "Open file" (filedrop.css): same height, radius, border and hover. */
 #aiAsk {
-  display:flex; align-items:center; gap:8px; min-height:44px;
-  padding:0 14px; color:var(--select-dk); font-weight:600;
-  border-radius:12px; cursor:pointer;
+  display:flex; align-items:center; gap:8px; min-height:44px; padding:0 14px;
+  border:1px solid var(--rule,#dce9f5); border-radius:var(--pill,8px);
+  background:#fff; color:var(--ink,#0c2136); font:600 14px var(--sans);
+  white-space:nowrap; cursor:pointer; transition:border-color .15s, background-color .15s;
 }
-#aiAsk:hover, #aiClose:hover { background:var(--bench-hover) }
+#aiAsk:hover { border-color:#8cc9f7; background:#f2f8fe }
+#aiAsk:focus-visible { outline:2px solid var(--field-focus-line,#4aa8f5); outline-offset:2px }
+#aiAsk svg { color:var(--select-dk) }
+#aiClose:hover { background:var(--bench-hover) }
+/* The panel is a popover inside the header, under the button. It floats above the page, so nothing moves. */
 #aiPanel {
-  width:min(728px, calc(100% - 28px)); max-height:38dvh; flex:none; margin:10px auto;
-  overflow:auto; padding:10px 16px 16px; border-radius:16px;
-  box-shadow:0 12px 36px -10px #1b559035;
+  position:absolute; top:calc(100% + 8px); left:var(--ai-left, 20px); z-index:40;
+  width:min(440px, calc(100vw - 16px)); max-height:min(70dvh, 520px);
+  overflow:auto; padding:10px 16px 16px; border-radius:14px;
+  border:1px solid var(--bench-line); color:var(--ink); background:#fff;
+  font:14px/1.45 var(--sans);
+  box-shadow:0 18px 44px -12px #1b559050, 0 2px 8px #1b559018;
+}
+@media(max-width:640px) {
+  #aiPanel { left:8px; right:8px; width:auto; max-height:min(75dvh, 520px) }
 }
 #aiPanel .ai-row { display:flex; align-items:center; gap:8px }
 #aiPanel button { cursor:pointer; border:0; border-radius:var(--r); font-weight:600 }
@@ -31,13 +37,13 @@
 #aiSubmit { min-height:44px; padding:0 16px; background:var(--accent); color:var(--on-accent) }
 #aiSubmit:hover { background:#ff913f }
 #aiAnswer {
-  max-height:min(23vh, 185px); overflow:auto; white-space:pre-wrap;
+  max-height:min(30dvh, 220px); overflow:auto; white-space:pre-wrap;
   overflow-wrap:anywhere; line-height:1.5;
 }
 #aiAnswer:not(:empty) { margin-top:14px; border-top:1px solid var(--rule); padding-top:10px }
 #aiAnswer strong { display:block; color:var(--select-dk); margin-bottom:4px }
 
-#aiAsk[aria-expanded=true] { background:var(--paper-2); border-color:var(--select) }
+#aiAsk[aria-expanded=true] { background:#f2f8fe; border-color:var(--select) }
 @media(max-width:680px) {
   .bar #aiAsk {margin-left:auto}
   .bar .views {margin-right:auto}
@@ -48,3 +54,5 @@
 #aiLogin { width:100%; padding:12px; color:white; background:#09589c }
 #aiLogin:hover { background:#073e71 }
 #aiLogout { background:transparent; color:#09589c; margin-bottom:8px; padding:4px 0 }
+#aiStatic { margin:0; color:var(--status-ink); font-size:14px }
+#aiStatic a { color:var(--select-dk); font-weight:600; white-space:nowrap }

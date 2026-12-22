@@ -290,10 +290,10 @@ function isoFormula2d(mol) {
 
 function condensedFormula(mol) {
   const heavy = mol.atoms.filter(a => !isH(a));
-  if (!heavy.length) return { text: null, reason: 'No heavy atoms.' };
-  if (components2d(mol).length > 1) return { text: null, reason: 'Not shown for compounds with more than one part (for example salts).' };
-  if (hasRing(mol)) return { text: null, reason: 'Not shown for rings: use the skeletal or displayed view.' };
-  if (heavy.length > 40) return { text: null, reason: 'Not shown for more than 40 heavy atoms.' };
+  if (!heavy.length) return { text: null, reason: 'This molecule has no heavy atoms.' };
+  if (components2d(mol).length > 1) return { text: null, reason: 'It has more than one part, for example a salt.' };
+  if (hasRing(mol)) return { text: null, reason: 'It contains rings. Use the Skeletal or Displayed view.' };
+  if (heavy.length > 40) return { text: null, reason: 'It has more than 40 heavy atoms.' };
 
   if (heavy.length === 1) {
     const a = heavy[0], n = hCount(mol, a);

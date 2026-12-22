@@ -25,3 +25,25 @@
   outline:2px solid var(--nitrogen);
   outline-offset:2px;
 }
+
+/* ---- swarm3/app-states ---- */
+/* 2D placeholders (nothing loaded, no condensed formula): body font, left-aligned short note. */
+.flat .msg{font:400 15px/1.55 var(--sans);max-width:34ch;text-align:center}
+.flat .msg.note{display:grid;gap:4px;justify-items:center}
+.flat .msg.note strong{font:600 16px/1.3 var(--sans);color:var(--ink)}
+/* Loading: hide the previous molecule, dim the old facts. */
+html[data-mol-state=loading] .view3d #viewer,html[data-mol-state=loading] .view3d #studio,html[data-mol-state=loading] .view3d .flat{opacity:0}
+html[data-mol-state=loading] .info>:not(h2){visibility:hidden}
+/* Nothing loaded or loading: molecule-only controls look off. */
+html[data-mol-state=none] #molLab,html[data-mol-state=none] .only3d,html[data-mol-state=loading] #molLab,html[data-mol-state=loading] .only3d{opacity:.45}
+html[data-mol-state=none] .info>:not(h2):not(#alts):not(.src),html[data-mol-state=none] .info .tip{opacity:.5}
+/* Highlight result sits beside the field. */
+form.hl{align-items:center;padding-bottom:14px}
+form.hl .hlresult{padding:0;flex:0 1 auto;white-space:nowrap;gap:4px 12px}
+form.hl .hlresult:empty{display:none}
+@media (max-width:700px){
+  [data-theme=cryo] form.hl{flex-wrap:wrap}
+  form.hl .hlresult{flex:1 0 100%;white-space:normal;padding-bottom:2px}
+}
+/* Studio dims every non-matching atom to one colour: a mid tone, not near-white. */
+[data-theme=cryo]{--dim-atom:#a7b8c9;--dim-rod:#c6d5e3}

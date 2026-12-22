@@ -218,6 +218,20 @@ async function autocomplete(q) {
   } catch { return []; }
 }
 
+// A suggestion must look like the query: close in spelling, or one contains the other.
+// PubChem's autocomplete returns loose matches for gibberish; those are dropped.
+function plausibleSuggestion(q, cand) {
+  const a = String(q).toLowerCase().replace(/[^a-z0-9]/g, ''), b = String(cand).toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 4 && (b.includes(a) || a.includes(b)) && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.5) return true;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return 1 - d[a.length][b.length] / Math.max(a.length, b.length) >= 0.6;
+}
+
 // ---------- input normalisation ----------
 
 // Unicode formulas → ASCII: "H₂O" → "H2O", "NH₄⁺" → "NH4+", "CO₃²⁻" → "CO32-"
@@ -292,7 +306,7 @@ async function resolveInput(raw, onStep = () => {}) {
   const remote = await autocomplete(s);
   const err = new Error(isOffline() ? OFFLINE_MSG : `No chemical found for “${s}”.`);
   if (isOffline()) err.offline = true;
-  err.suggestions = [...new Set([...local, ...remote])].slice(0, 6);
+  err.suggestions = [...new Set([...local, ...remote.filter(t => plausibleSuggestion(s, t))])].slice(0, 6);
   throw err;
 }
 

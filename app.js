@@ -122,6 +122,33 @@ function detectDelocalised(atoms, bonds, charges) {
   }
   return out;
 }
+// WCAG 2.x contrast for legend swatch text: white, or the app's dark ink when white is below 4.5:1.
+function relLuminance(hex) {
+  const ch = i => { const v = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * ch(0) + 0.7152 * ch(1) + 0.0722 * ch(2);
+}
+function contrastRatio(a, b) {
+  const [hi, lo] = [relLuminance(a), relLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function swatchTextColor(bg) {
+  const ink = '#0c2136';
+  const w = contrastRatio('#ffffff', bg);
+  // White unless it fails AA and the ink is better (if neither passes, the higher ratio wins).
+  return w >= 4.5 || contrastRatio(ink, bg) <= w ? '#ffffff' : ink;
+}
+// Legend swatch background: the CPK colour, darkened in small steps only when neither white
+// nor the dark ink reaches 4.5:1 on it. The 3D model keeps the CPK colour.
+function mixHex(a, b, t) {
+  const ch = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return '#' + [0, 1, 2].map(i => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t).toString(16).padStart(2, '0')).join('');
+}
+function swatchBackground(bg) {
+  const ink = '#0c2136';
+  let c = String(bg).toLowerCase();
+  for (let i = 0; i < 40 && Math.max(contrastRatio('#ffffff', c), contrastRatio(ink, c)) < 4.5; i++) c = mixHex(c, '#000000', 0.03);
+  return c;
+}
 // ---------- end of pure fact helpers ----------
 
 {
@@ -183,6 +210,9 @@ const cssv = (n, d) => getComputedStyle(document.documentElement).getPropertyVal
 const glassLine = () => cssv('--glass-line', GLASS_LINE);
 const dimAtom = () => cssv('--dim-atom', DIM_ATOM);
 const dimRod = () => cssv('--dim-rod', DIM_ROD);
+// Atoms outside a highlight keep their element colour, faded towards the stage: the matches stand out
+// and the rest does not look like a rendering fault.
+const dimColorOf = elem => mixHex(cpkColor(elem), '#e6eff8', 0.6);
 const showLabels = () => state.labels || state.style === 'glass';   // Glass always shows symbols
 
 // Atom label: isotope mass number, symbol and charge, for example ²H, Na⁺, N⁺.
@@ -202,7 +232,7 @@ const visible = a => state.hydrogens || a.elem !== 'H';
 
 function atomColor(a) {
   if (!state.hl) return cpkColor(a.elem);
-  return state.hl.atomColor.has(a.index) ? cpkColor(a.elem) : dimAtom();
+  return state.hl.atomColor.has(a.index) ? cpkColor(a.elem) : dimColorOf(a.elem);
 }
 
 // ---------- bond rods ----------
@@ -294,7 +324,7 @@ function render() {
     Studio.draw({
       key: state.molKey, atoms: state.atoms, bonds: state.bonds, byIndex: state.byIndex,
       style: state.style, hydrogens: state.hydrogens, labels: showLabels(), hl: state.hl, labelOf, forceLabel,
-      colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: glassLine(), dimAtom: dimAtom(), dimRod: dimRod(),
+      colorOf: cpkColor, rodColor: '#b8bcc2', lineColor: glassLine(), dimAtom: dimAtom(), dimColorOf, dimRod: dimRod(),
       spreadDir, describe: describeAtom, bondColor: state.bondColors ? bondTypeColor : null
     });
     return;
@@ -376,7 +406,7 @@ function setSview(v) {
 function renderFlat() {
   if (state.sview === '3d') return;
   const el = $('flat');
-  if (!state.model) { el.innerHTML = '<p class="msg">Load a molecule first.</p>'; return; }
+  if (!state.model) { el.innerHTML = '<p class="msg note">Load a molecule first.</p>'; return; }
   const key = state.molKey;
   if (!state.flat || state.flat.key !== key) {
     state.flat = { key, loading: true };
@@ -395,7 +425,7 @@ function renderFlat() {
     const mf = isoMf ? `Molecular formula: ${esc(isoMf)}` : state.facts?.MolecularFormula ? `Molecular formula: ${esc(pubchemFormulaText(state.facts.MolecularFormula))}` : '';
     el.innerHTML = r.text
       ? `<div class="sheet" style="font-size:${state.flatZoom}em"><div class="cond" aria-label="Condensed structural formula">${esc(r.text)}</div>${mf ? `<p class="sub">${mf}</p>` : ''}${r.note ? `<p class="sub">${esc(r.note)}</p>` : ''}</div>`
-      : `<p class="msg">Condensed formula: ${esc(r.reason)}</p>`;
+      : `<div class="msg note"><strong>No condensed formula</strong><span>${esc(r.reason)}</span></div>`;
     return;
   }
   el.innerHTML = `<div class="sheet">${drawStructure(mol, state.sview)}</div>`;
@@ -414,7 +444,6 @@ document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click
 
 // ---------- side panel ----------
 
-function luminance(c) { return parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11; }
 
 function renderLegend() {
   const counts = {};
@@ -423,7 +452,8 @@ function renderLegend() {
     (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
   $('legend').innerHTML = order.map(e => {
     const c = cpkColor(e);
-    return `<button aria-pressed="false" class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${luminance(c) > 150 ? '#000' : '#fff'}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
+    const sw = swatchBackground(c);
+    return `<button aria-pressed="false" class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${sw};color:${swatchTextColor(sw)}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
   }).join('');
 
   // Delocalised bonds count once, as "Delocalised", not as single + double.
@@ -495,9 +525,9 @@ function iupacName(f) {
 
 function netCharge() { let c = 0; for (const v of state.charge.values()) c += v; return c; }
 
-// "≈ 20.027 g/mol (estimate)": shown only while an isotope differs from natural.
+// "≈ 20.027 g/mol (estimate)": shown only while the isotopes differ from the record (which has its own molar mass).
 function isoMassText() {
-  if (!state.iso.size) return null;
+  if (isoMatchesRecord()) return null;
   const m = estimateMass(state.atoms, state.iso, netCharge());
   return m == null ? null : `≈ ${m.toFixed(3)} g/mol <span class="tip">(estimate: isotope masses + standard atomic weights)</span>`;
 }
@@ -639,8 +669,20 @@ function markChips() {
 
 // ---------- load ----------
 
+// html[data-mol-state]: none (nothing loaded), loading, ready. Molecule-only controls are inert
+// unless ready, and the old picture is hidden while a new molecule loads (see share.css).
+let titleBeforeLoad = '';
+function setMolState(st) {
+  document.documentElement.dataset.molState = st;
+  document.querySelectorAll('#molLab, .only3d').forEach(el => el.toggleAttribute('inert', st !== 'ready'));
+}
+addEventListener('load', () => setMolState(document.documentElement.dataset.molState || 'none'));
 async function show(query, { cid: forcedCid } = {}) {
   const job = ++state.loading;
+  if (document.documentElement.dataset.molState !== 'loading') titleBeforeLoad = $('title').textContent;
+  const shortQ = String(query).trim().replace(/^cid\s*:\s*/i, 'CID ');
+  $('title').textContent = `Loading ${shortQ.length > 40 ? shortQ.slice(0, 39) + '…' : shortQ}…`;
+  setMolState('loading');
   $('go').disabled = true;
   renderAlts([], '');   // alternatives of the previous search are stale now
   try {
@@ -674,6 +716,8 @@ async function show(query, { cid: forcedCid } = {}) {
     } else renderAlts([], '');
   } catch (e) {
     if (job !== state.loading) return;
+    $('title').textContent = titleBeforeLoad;
+    setMolState(state.model ? 'ready' : 'none');
     if (!forcedCid && window.openElementCard?.(query)) { setStatus('No 3D record. See the periodic table.'); return; }
     setStatus(e.message || 'Something went wrong.', true);
     renderAlts((e.suggestions || []).map(s => ({ q: s, text: s })), 'Did you mean');
@@ -701,6 +745,7 @@ function showStructure(job, o) {
   state.parts = separateIons(state.atoms, state.bonds, extras.charge).length;
   syncAtomIsotopes();
   viewer.setHoverable({}, true, onHover, onUnhover);
+  setMolState('ready');
   state.molKey = o.key;   // new key → Studio re-fits its camera
   renderLegend();
   applyHighlight();          // keeps the current highlight query for the new molecule
@@ -964,7 +1009,7 @@ window.molApp = {
   current: () => ({
     query: $('q').value.trim(), title: state.model ? $('title').textContent : '', cid: state.cid, smiles: state.smiles,
     sview: state.sview, style: state.style, renderer: state.renderer, hl: $('hl').value.trim(),
-    iso: new Map(state.iso), atoms: state.atoms, bonds: state.bonds, loaded: !!state.model, local: state.local,
+    iso: new Map(state.iso), labels: state.labels, atoms: state.atoms, bonds: state.bonds, loaded: !!state.model, local: state.local,
     charge: new Map(state.charge), bondsGuessed: state.bondsGuessed, src: state.extra?.src || ''
   }),
   // A structure file as text: format 'sdf', 'mol2', 'xyz', 'pdb' (or null: detect). Returns a Promise.
@@ -973,11 +1018,13 @@ window.molApp = {
   canvas: () => useStudio() ? document.querySelector('#studio canvas') : document.querySelector('#viewer canvas'),
   setSview: v => setSview(v),
   setStyle: s => { setStyle(s); render(); },
+  setLabels: on => { state.labels = !!on; syncLabelsBtn(); render(); },
   setIsotopeAt: (index, A) => { if (A == null) state.iso.delete(index); else state.iso.set(index, A); isotopesChanged(); },
   render: () => render(),
   setStatus: (msg, err) => setStatus(msg, err)
 };
 
+$('hlForm').append($('hlResult'));   // the result line sits beside the field, not under the panel edge
 const fromHash = () => decodeURIComponent(location.hash.slice(1).split('?')[0]);   // "?…" holds share.js view settings
 addEventListener('hashchange', () => { const q = fromHash().trim(); if (q && q !== lastRun) run(q); });
 run(fromHash() || 'citric acid');

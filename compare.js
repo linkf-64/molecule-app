@@ -6,7 +6,7 @@
 // fetchStructure, fetchFacts (resolve.js), molApp (app.js).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName } from './compare-core.js?v=2';
+import { parseMolfile, fitSphere, fitDistance, bondOffsetDir, hillFormula, linkedView, captionName, formulaText, pubchemFormulaText, parseMolExtras } from './compare-core.js?v=3';
 
 const FOV = 35;
 const VDW = { H: 1.2, C: 1.7, N: 1.55, O: 1.52, F: 1.47, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98 };
@@ -201,14 +201,17 @@ function setCaption(p, { name, formula, mass }) {
   p.el.querySelector('.cmp-formula').textContent = formula || '';
   p.el.querySelector('.cmp-mass').textContent = mass ? `${(+mass).toFixed(2)} g/mol` : '';
 }
-async function facts(p, cid, mol, name, token, query) {
-  const local = hillFormula(mol.atoms);
+async function facts(p, cid, mol, name, token, query, extras) {
+  const iso = extras?.iso || new Map(), charge = extras?.charge || new Map();
+  // Same notation as the main panel: subscripts, charge, isotopes (heavy water is ²H₂O).
+  const local = formulaText(mol.atoms, iso, charge);
+  const pretty = mf => iso.size ? local : pubchemFormulaText(mf);
   setCaption(p, { name: captionName({ name, query, formula: local }), formula: local });
   if (!cid || typeof fetchFacts !== 'function') return;
   try {
     const f = await fetchFacts(cid);
     if (token !== p.token) return;
-    setCaption(p, { name: captionName({ name, title: f.Title, iupac: f.IUPACName, query, formula: f.MolecularFormula || local }), formula: f.MolecularFormula || local, mass: f.MolecularWeight });
+    setCaption(p, { name: captionName({ name, title: f.Title, iupac: f.IUPACName, query, formula: f.MolecularFormula ? pretty(f.MolecularFormula) : local }), formula: f.MolecularFormula ? pretty(f.MolecularFormula) : local, mass: f.MolecularWeight });
   } catch { /* keep the local formula */ }
 }
 
@@ -218,18 +221,20 @@ function loadLeft() {
   const mol = parseMolfile(window.molApp?.sdf?.()) ||
     (cur?.atoms?.length ? { atoms: cur.atoms.map(a => ({ elem: a.elem, x: a.x, y: a.y, z: a.z })), bonds: cur.bonds } : null);
   p.token = ++reqId;
-  if (!mol) { clear(p); p.mol = null; setMsg(p, 'No molecule loaded in the main view.'); setCaption(p, {}); return; }
+  if (!mol) { clear(p); p.mol = null; setMsg(p, 'No molecule in the main view yet. It shows here when it loads.'); setCaption(p, {}); return; }
   setMsg(p, '');
   build(p, mol);
-  facts(p, cur?.cid, mol, cur?.title, p.token, cur?.query);
+  const fromSdf = parseMolExtras(window.molApp?.sdf?.());
+  facts(p, cur?.cid, mol, cur?.title, p.token, cur?.query, cur?.atoms?.length === mol.atoms.length ? { iso: cur.iso, charge: cur.charge } : fromSdf);
 }
 
 async function loadRight(q) {
   const p = panes.right;
   q = q.trim();
-  if (!q) return;
+  if (!q) { p.token = ++reqId; setMsg(p, 'Type a molecule name first.', true); return; }
   const token = p.token = ++reqId;
   setMsg(p, 'Searching…');
+  const slow = setTimeout(() => { if (token === p.token && p.el.querySelector('.cmp-msg').textContent) setMsg(p, 'Still searching. PubChem is slow right now.'); }, 8000);
   try {
     const r = await resolveInput(q, s => { if (token === p.token) setMsg(p, s); });
     if (token !== p.token) return;
@@ -241,10 +246,14 @@ async function loadRight(q) {
     if (!mol) throw new Error('Could not read the structure.');
     setMsg(p, '');
     build(p, mol);
-    facts(p, cid, mol, r.corrected, token, q);
+    facts(p, cid, mol, r.corrected, token, q, parseMolExtras(st.sdf));
   } catch (e) {
-    if (token === p.token) setMsg(p, e?.message || 'Could not load this molecule.', true);
-  }
+    if (token === p.token) {
+      let msg = e?.message || 'Could not load this molecule.';
+      if (/^No chemical found/.test(msg)) msg += ' If the name is right, check your connection.';
+      setMsg(p, msg, true);
+    }
+  } finally { clearTimeout(slow); }
 }
 
 // ---------- open, close, loop ----------
@@ -297,11 +306,16 @@ function dispose() {
     p.ro.disconnect();
     p.controls.dispose();
     clear(p);
+    // The shared materials and geometries keep a 'dispose' listener per renderer,
+    // which would keep each closed renderer (and its scene) alive.
+    for (const m of mats.values()) m.dispose();
+    SPHERE.dispose(); CYL.dispose();
     p.renderer.dispose();
     p.renderer.forceContextLoss();
     p.renderer.domElement.remove();
     setCaption(p, {}); setMsg(p, '');
   }
+  mats.clear();
   panes = null; leader = null; away = false;
   reqId++;
 }
