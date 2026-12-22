@@ -260,7 +260,7 @@
 <script src="protein.js?v=7"></script>
 <script src="ai.js?v=7"></script>
 <script>
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* browser refuses workers here: run without offline mode */ } });
 </script>
 </body>
 </html>

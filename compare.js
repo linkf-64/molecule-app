@@ -218,7 +218,7 @@ function loadLeft() {
   const mol = parseMolfile(window.molApp?.sdf?.()) ||
     (cur?.atoms?.length ? { atoms: cur.atoms.map(a => ({ elem: a.elem, x: a.x, y: a.y, z: a.z })), bonds: cur.bonds } : null);
   p.token = ++reqId;
-  if (!mol) { clear(p); p.mol = null; setMsg(p, 'No molecule loaded in the main view.'); setCaption(p, {}); return; }
+  if (!mol) { clear(p); p.mol = null; setMsg(p, 'No molecule in the main view yet. It shows here when it loads.'); setCaption(p, {}); return; }
   setMsg(p, '');
   build(p, mol);
   facts(p, cur?.cid, mol, cur?.title, p.token, cur?.query);
@@ -227,9 +227,10 @@ function loadLeft() {
 async function loadRight(q) {
   const p = panes.right;
   q = q.trim();
-  if (!q) return;
+  if (!q) { p.token = ++reqId; setMsg(p, 'Type a molecule name first.', true); return; }
   const token = p.token = ++reqId;
   setMsg(p, 'Searching…');
+  const slow = setTimeout(() => { if (token === p.token && p.el.querySelector('.cmp-msg').textContent) setMsg(p, 'Still searching. PubChem is slow right now.'); }, 8000);
   try {
     const r = await resolveInput(q, s => { if (token === p.token) setMsg(p, s); });
     if (token !== p.token) return;
@@ -243,8 +244,12 @@ async function loadRight(q) {
     build(p, mol);
     facts(p, cid, mol, r.corrected, token, q);
   } catch (e) {
-    if (token === p.token) setMsg(p, e?.message || 'Could not load this molecule.', true);
-  }
+    if (token === p.token) {
+      let msg = e?.message || 'Could not load this molecule.';
+      if (/^No chemical found/.test(msg)) msg += ' If the name is right, check your connection.';
+      setMsg(p, msg, true);
+    }
+  } finally { clearTimeout(slow); }
 }
 
 // ---------- open, close, loop ----------
