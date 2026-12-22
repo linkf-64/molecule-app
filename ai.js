@@ -347,7 +347,8 @@ function installAskPanel() {
   const panel = byId('aiPanel'), trigger = byId('aiAsk');
   const question = byId('aiQuestion'), answer = byId('aiAnswer');
   const submit = byId('aiSubmit');
-  view.closest('header').after(panel);
+  const header = view.closest('header');
+  header.append(panel);
   let pending, loginRequest, connected = mode === 'ready';
   const login = byId('aiLogin'), logout = byId('aiLogout');
   const signInLink = byId('aiSignInLink');
@@ -448,10 +449,15 @@ function installAskPanel() {
   }
   function show(open) {
     refresh();
+    if (open) {
+      // Anchor the popover under the button, kept inside the viewport.
+      const width = Math.min(440, innerWidth - 16);
+      const left = Math.max(8, Math.min(trigger.getBoundingClientRect().left - header.getBoundingClientRect().left, innerWidth - width - 8));
+      panel.style.setProperty('--ai-left', left + 'px');
+    }
     panel.hidden = !open;
     trigger.setAttribute('aria-expanded', String(open));
     (open ? (connected && !isStatic ? question : login.hidden ? byId('aiClose') : login) : trigger).focus({preventScroll: true});
-    if (open) panel.scrollIntoView({block: 'nearest'});
   }
   function cancel() {
     if (!pending) return;
@@ -484,7 +490,10 @@ function installAskPanel() {
     show(true);
   };
   byId('aiClose').onclick = close;
-  panel.onkeydown = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close(); });
+  document.addEventListener('pointerdown', e => {
+    if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) close();
+  });
   window.addEventListener('online', refresh);
   window.addEventListener('offline', refresh);
   byId('aiForm').onsubmit = async event => {
