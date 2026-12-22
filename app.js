@@ -122,6 +122,21 @@ function detectDelocalised(atoms, bonds, charges) {
   }
   return out;
 }
+// WCAG 2.x contrast for legend swatch text: white, or the app's dark ink when white is below 4.5:1.
+function relLuminance(hex) {
+  const ch = i => { const v = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * ch(0) + 0.7152 * ch(1) + 0.0722 * ch(2);
+}
+function contrastRatio(a, b) {
+  const [hi, lo] = [relLuminance(a), relLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function swatchTextColor(bg) {
+  const ink = '#0c2136';
+  const w = contrastRatio('#ffffff', bg);
+  // White unless it fails AA and the ink is better (if neither passes, the higher ratio wins).
+  return w >= 4.5 || contrastRatio(ink, bg) <= w ? '#ffffff' : ink;
+}
 // ---------- end of pure fact helpers ----------
 
 {
@@ -414,7 +429,6 @@ document.querySelectorAll('[data-sview]').forEach(b => b.addEventListener('click
 
 // ---------- side panel ----------
 
-function luminance(c) { return parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11; }
 
 function renderLegend() {
   const counts = {};
@@ -423,7 +437,7 @@ function renderLegend() {
     (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
   $('legend').innerHTML = order.map(e => {
     const c = cpkColor(e);
-    return `<button aria-pressed="false" class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${luminance(c) > 150 ? '#000' : '#fff'}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
+    return `<button aria-pressed="false" class="chip" data-hl="${esc(ELEMENT_NAMES[e] || e)}"><span class="dot" style="background:${c};color:${swatchTextColor(c)}">${esc(e)}</span>${esc(ELEMENT_NAMES[e] || e)} × ${counts[e]}</button>`;
   }).join('');
 
   // Delocalised bonds count once, as "Delocalised", not as single + double.
@@ -495,9 +509,9 @@ function iupacName(f) {
 
 function netCharge() { let c = 0; for (const v of state.charge.values()) c += v; return c; }
 
-// "≈ 20.027 g/mol (estimate)": shown only while an isotope differs from natural.
+// "≈ 20.027 g/mol (estimate)": shown only while the isotopes differ from the record (which has its own molar mass).
 function isoMassText() {
-  if (!state.iso.size) return null;
+  if (isoMatchesRecord()) return null;
   const m = estimateMass(state.atoms, state.iso, netCharge());
   return m == null ? null : `≈ ${m.toFixed(3)} g/mol <span class="tip">(estimate: isotope masses + standard atomic weights)</span>`;
 }
