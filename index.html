@@ -100,14 +100,14 @@
       </details>
     </div>
     <div class="view3d">
-      <div id="viewer" aria-label="3D molecule view"></div>
-      <div id="studio" aria-label="3D molecule view, studio renderer" hidden></div>
+      <div id="viewer" role="img" aria-label="3D molecule view"></div>
+      <div id="studio" role="img" aria-label="3D molecule view, studio renderer" hidden></div>
       <div id="flat" class="flat" aria-live="polite" hidden></div>
       <div id="status" class="status" role="status">Type a chemical name to start.</div>
       <div class="seg zoom" role="group" aria-label="Model zoom">
         <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
         <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
-        <button type="button" id="resetBtn" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
+        <button type="button" id="resetBtn" class="fit" aria-label="Fit: reset view" title="Reset view">Fit</button>
       </div>
     </div>
     <div class="only3d">
@@ -191,17 +191,17 @@
     <div class="protmain">
       <h3 id="firstCaption" hidden></h3>
       <div class="protstage">
-        <div id="protViewer" aria-label="3D protein view"></div>
+        <div id="protViewer" role="img" aria-label="3D protein view"></div>
         <div id="protStatus" class="status" role="status">Type a PDB ID or a protein name.</div>
         <div class="seg zoom" role="group" aria-label="Protein view">
-          <button type="button" id="protReset" class="fit" aria-label="Reset view" title="Reset view">Fit</button>
+          <button type="button" id="protReset" class="fit" aria-label="Fit: reset view" title="Reset view">Fit</button>
         </div>
       </div>
       <div id="protSeq" class="protseq" aria-label="Sequence"></div>
     </div>
     <div id="secondProtein" hidden>
       <h3 id="secondCaption"></h3>
-      <div class="protstage"><div id="secondViewer" aria-label="Second protein model"></div>
+      <div class="protstage"><div id="secondViewer" role="img" aria-label="Second protein model"></div>
         <div class="seg zoom" role="group" aria-label="Second protein view">
           <button type="button" id="secondReset" class="fit" aria-label="Fit the second protein" title="Fit">Fit</button>
         </div>
