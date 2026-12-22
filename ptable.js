@@ -70,13 +70,13 @@ function renderCard() {
     ['Block', e.block + '-block'],
     ['Electron config.', e.config.replace(/([spdf])(\d+)/g, '$1<sup>$2</sup>')],
     ['Electronegativity (Pauling)', e.electronegativity ?? '—'],
-    ['Covalent radius (single bond)', e.covalentRadius != null ? `<span title="Single-bond covalent radius in picometres (pm), Pyykkö &amp; Atsumi 2009, Chem. Eur. J. 15, 186–197 (doi:10.1002/chem.200800987). This is not a van der Waals radius, which is larger.">${e.covalentRadius} pm</span>${e.predicted ? ' <em title="Superheavy element: no measured bond lengths, so the radius is an estimate.">(estimate)</em>' : ''} <small style="color:var(--muted)">(Pyykkö &amp; Atsumi 2009; not van der Waals)</small>` : '—'],
+    ['Covalent radius (single bond)', e.covalentRadius != null ? `<span title="Single-bond covalent radius in picometres (pm), Pyykkö &amp; Atsumi 2009, Chem. Eur. J. 15, 186–197 (doi:10.1002/chem.200800987). This is not a van der Waals radius, which is larger.">${e.covalentRadius} pm</span>${e.predicted ? ' <em title="Superheavy element: no measured bond lengths, so the radius is an estimate.">(estimate)</em>' : ''} <small class="src-note">(Pyykkö &amp; Atsumi 2009; not van der Waals)</small>` : '—'],
     ['State at 20 °C', cap(e.state)],
     ['CPK colour', `<span class="dot sm" style="background:${cpk}"></span>${cpk}`]
   ];
   $('ptCard').innerHTML = `
     <div class="big" style="--c:${catColor[e.category]}"><span>${e.z}</span><b>${e.symbol}</b></div>
-    <h3>${esc(e.name)}${e.predicted ? ' <small>(predicted properties)</small>' : ''}</h3>
+    <h3>${esc(e.name)}${e.predicted ? ' <small class="predtag">(predicted properties)</small>' : ''}</h3>
     <div class="atom-view"></div>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
     ${isotopeTable(e.symbol)}
@@ -98,6 +98,20 @@ function openCloud() {
     $('ptCard').scrollIntoView({block:'start'});
 }
 $('openCloud').onclick = openCloud;
+
+// Narrow screens: the grid scrolls sideways inside its box. Show a note and fade the right edge.
+{
+  const box = $('ptGrid').parentElement;
+  box.insertAdjacentHTML('afterend', '<p class="scrollhint" aria-hidden="true">Scroll sideways to see all 18 groups</p>');
+  const upd = () => {
+    const more = box.scrollWidth - box.clientWidth - box.scrollLeft > 4;
+    box.classList.toggle('more', more);
+    box.classList.toggle('less', box.scrollLeft > 4);
+  };
+  box.addEventListener('scroll', upd, { passive: true });
+  window.addEventListener('resize', upd);
+  new ResizeObserver(upd).observe($('ptGrid'));
+}
 
 // Include all available isotope records.
 function isotopeTable(sym) {
