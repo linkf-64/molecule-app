@@ -35,7 +35,7 @@ async function gql(pdb) {
       rcsb_entity_source_organism{scientific_name}}
     nonpolymer_entities{nonpolymer_comp{chem_comp{id name}}}
     assemblies{rcsb_assembly_container_identifiers{assembly_id} rcsb_struct_symmetry{oligomeric_state stoichiometry kind}}}}`;
-  const r = await fetch('https://data.rcsb.org/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
+  const r = await fetch('https://data.rcsb.org/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error('RCSB data ' + r.status);
   return (await r.json()).data?.entry || null;
 }
@@ -43,13 +43,13 @@ async function gql(pdb) {
 async function search(q) {
   const body = { query: { type: 'terminal', service: 'full_text', parameters: { value: q } }, return_type: 'entry',
     request_options: { paginate: { start: 0, rows: 8 }, results_content_type: ['experimental'] } };
-  const r = await fetch('https://search.rcsb.org/rcsbsearch/v2/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch('https://search.rcsb.org/rcsbsearch/v2/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
   if (r.status === 204) return [];
   if (!r.ok) throw new Error('RCSB search ' + r.status);
   const ids = ((await r.json()).result_set || []).map(x => x.identifier).filter(x => /^[0-9][A-Z0-9]{3}$/.test(x));
   if (!ids.length) return [];
   const t = await fetch('https://data.rcsb.org/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: `{entries(entry_ids:${JSON.stringify(ids)}){rcsb_id struct{title}}}` }) })
+    body: JSON.stringify({ query: `{entries(entry_ids:${JSON.stringify(ids)}){rcsb_id struct{title}}}` }), signal: AbortSignal.timeout(8000) })
     .then(x => x.json()).catch(() => null);
   const title = new Map((t?.data?.entries || []).map(e => [e.rcsb_id, e.struct?.title]));
   return ids.map(i => ({ id: i, title: title.get(i) || '' }));
@@ -88,7 +88,7 @@ async function load(q) {
     } else if (!$('protAlts').querySelector(`[data-id="${pdb}"]`)) renderAlts([]);
     status(`Loading ${pdb} from the RCSB PDB…`);
     const [cif, ent] = await Promise.all([
-      fetch(`https://files.rcsb.org/download/${pdb}.cif`).then(r => {
+      fetch(`https://files.rcsb.org/download/${pdb}.cif`, { signal: AbortSignal.timeout(20000) }).then(r => {
         if (r.status === 404) throw new Error(`PDB entry ${pdb} does not exist.`);
         if (!r.ok) throw new Error(`The RCSB PDB answered ${r.status}. Try again.`);
         return r.text();
@@ -103,7 +103,7 @@ async function load(q) {
     status('');
   } catch (e) {
     if (my !== job) return;
-    status(e instanceof TypeError ? 'No connection to the RCSB PDB. Check the network and try again.' : e.message, true);
+    status(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'The RCSB PDB took too long to answer. Try again.' : e instanceof TypeError ? 'No connection to the RCSB PDB. Check the network and try again.' : e.message, true);
   } finally {
     if (my === job) busy(false);
   }
@@ -336,7 +336,8 @@ $('protSeq').addEventListener('click', e => {
 // PDB titles and names are often in capitals. Make them sentence case, but keep
 // short codes (DNA, GFP, IX, FE, B-DNA) in capitals.
 const COMMON = new Set('A AN THE OF AND OR AT IN ON TO FOR WITH FROM BY ITS AS INTO FORM TYPE FREE WILD BOUND ION IONS HEN EGG ACID CHAIN'.split(' '));
-const sentence = t => {
+const sentence = t => P.capAfterPeriod(sentenceCase(t));
+const sentenceCase = t => {
   if (!t || t !== t.toUpperCase()) return t || '';
   const s = t.replace(/[A-Z][A-Z0-9]*/g, w => w.length <= 4 && !COMMON.has(w) ? w : w.toLowerCase());
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -528,8 +529,10 @@ function updatePair() {
   for (const node of ['secondProtein','firstCaption','pairResults']) $(node).hidden = !ready;
   if (!ready) { viewer.resize(); viewer.render(); return; }
   const caption = s => s.pdb + ' · ' + (P.FEATURED.find(x => x.id === s.pdb)?.name || sentence(s.title) || 'Protein');
-  $('firstCaption').textContent = caption(first);
-  $('secondCaption').textContent = caption(secondSummary);
+  for (const [node, s] of [['firstCaption', first], ['secondCaption', secondSummary]]) {
+    $(node).textContent = caption(s);
+    $(node).title = caption(s);
+  }
   const rows = [
     ['Model','model'], ['Protein chains','proteinChains'], ['Observed residues','observedResidues'],
     ['Residues missing from model','missingResidues'],
@@ -542,10 +545,10 @@ function updatePair() {
     const format = value => value == null ? '—' : esc(value) + (pct ? '%' : '');
     const diff = b - a;
     const change = key === 'model' ? '' : a == null || b == null ? '—' : (diff > 0 ? '+' : '') + diff + (pct ? ' pp' : '');
-    return '<tr><th scope="row">' + name + '</th><td>' + format(a) + '</td><td>' + format(b) + '</td><td>' + change + '</td></tr>';
+    return '<tr><th scope="row">' + name + '</th><td data-label="' + esc(first.pdb) + '">' + format(a) + '</td><td data-label="' + esc(second.pdb) + '">' + format(b) + '</td><td data-label="Change">' + change + '</td></tr>';
   }).join('');
   $('pairResults').innerHTML = `<table><caption>Structural differences</caption>
-    <thead><tr><th>Feature</th><th>${esc(first.pdb)}</th><th>${esc(second.pdb)}</th><th>Change</th></tr></thead>
+    <thead><tr><th scope="col">Feature</th><th scope="col">${esc(first.pdb)}</th><th scope="col">${esc(second.pdb)}</th><th scope="col">Change</th></tr></thead>
     <tbody>${body}</tbody></table>
     <p>Change = ${esc(second.pdb)} minus ${esc(first.pdb)}. Percentages are of the observed residues in protein chains of each model. Both columns use deposited coordinates (asymmetric unit), also if the main view shows an assembly. — means the file does not give the number. pp = percentage points.</p>`;
   requestAnimationFrame(() => {

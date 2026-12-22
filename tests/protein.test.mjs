@@ -7,6 +7,11 @@ vm.runInContext(fs.readFileSync(new URL('../protein-core.js', import.meta.url), 
 const P = ctx.ProteinCore;
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; }; const eq = (a, b, m) => { assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m); n++; };
 
+// Title casing after a full stop
+eq(P.capAfterPeriod('Structure of a B-DNA dodecamer. conformation and dynamics'), 'Structure of a B-DNA dodecamer. Conformation and dynamics', 'capital after ". "');
+eq(P.capAfterPeriod('Version 1.5 of it'), 'Version 1.5 of it', 'no change inside numbers');
+eq(P.capAfterPeriod(null), '', 'null');
+
 // PDB IDs and well-known names
 eq(P.pdbId('4hhb'), '4HHB', 'lower-case ID');
 eq(P.pdbId(' pdb:1crn '), '1CRN', 'pdb: prefix');
