@@ -68,6 +68,8 @@ The project plan and the discussion are in the Jetpost project note.
 
 ## Ask AI with ChatGPT
 
+Ask AI is not available on the live site, because the ChatGPT sign-in needs a local server on your computer.
+
 Use Node.js 22 or later, npm, Git and a desktop browser on Linux or macOS.
 1. Run `./start-chatgpt.sh` in the project folder.
 2. Open the local URL from the terminal.

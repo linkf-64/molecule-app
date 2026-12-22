@@ -48,3 +48,5 @@
 #aiLogin { width:100%; padding:12px; color:white; background:#09589c }
 #aiLogin:hover { background:#073e71 }
 #aiLogout { background:transparent; color:#09589c; margin-bottom:8px; padding:4px 0 }
+#aiStatic { margin:0; color:var(--status-ink); font-size:14px }
+#aiStatic a { color:var(--select-dk); font-weight:600; white-space:nowrap }
