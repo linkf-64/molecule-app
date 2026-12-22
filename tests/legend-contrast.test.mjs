@@ -20,4 +20,14 @@ for (const e of Object.keys(CPK)) {
   assert.ok(ctx.contrastRatio(t, bg) >= Math.min(4.5, best) - 1e-9, `${e} ${bg} -> ${t}`);
   if (t === INK) assert.ok(ctx.contrastRatio('#ffffff', bg) < 4.5, `${e} white passes, ink not needed`);
 }
+// Legend swatch background: darkened only when neither white nor ink reaches 4.5:1; text then passes.
+assert.equal(ctx.swatchBackground('#0c2136'), '#0c2136', 'a passing colour is unchanged');
+assert.equal(ctx.swatchBackground('#ffffff'), '#ffffff');
+const oxy = ctx.swatchBackground('#ff2200');
+assert.notEqual(oxy, '#ff2200', 'oxygen red is darkened');
+assert.ok(ctx.contrastRatio(ctx.swatchTextColor(oxy), oxy) >= 4.5, `oxygen swatch ${oxy} reaches 4.5:1`);
+for (const e of Object.keys(CPK)) {
+  const bg = ctx.swatchBackground(CPK[e]);
+  assert.ok(ctx.contrastRatio(ctx.swatchTextColor(bg), bg) >= 4.5, `${e} swatch ${bg} reaches 4.5:1`);
+}
 console.log('ok');
